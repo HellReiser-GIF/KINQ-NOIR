@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <DisplayVersion>2.0.0</DisplayVersion>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <InformationalVersion>$(DisplayVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Preview\**</DefaultItemExcludes>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\zapret-manager.ico</ApplicationIcon>
+    <DesktopFrontendDirectory>$(MSBuildProjectDirectory)\obj\desktop\$(Configuration)\$(RuntimeIdentifier)-bundle</DesktopFrontendDirectory>
+    <DesktopFrontendFiles>$(DesktopFrontendDirectory)\index.html;$(DesktopFrontendDirectory)\main.js;$(DesktopFrontendDirectory)\main.css;$(DesktopFrontendDirectory)\favicon.ico</DesktopFrontendFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\zapret-manager.ico" />
+    <Resource Remove="Assets\README\**" />
+    <None Remove="Assets\README\**" />
+    <Compile Remove="Tests\**\*.cs" />
+    <Page Remove="Tests\**\*.xaml" />
+    <EmbeddedResource Remove="Tests\**\*" />
+    <None Remove="Tests\**\*" />
+    <InternalsVisibleTo Include="ZapretManager.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Page Update="ProbeDetailsWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Compile Update="ProbeDetailsWindow.xaml.cs">
+      <DependentUpon>ProbeDetailsWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(DesktopFrontendFiles)">
+      <LogicalName>DesktopAssets.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="LICENSE" LogicalName="DesktopAssets.LICENSE" />
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.md" LogicalName="DesktopAssets.THIRD-PARTY-NOTICES.md" />
+    <DesktopFrontendInput Include="Preview\web\src\**\*;Preview\web\build.mjs;Preview\web\index.html;Preview\web\package-lock.json;Assets\zapret-manager.ico" />
+  </ItemGroup>
+
+  <Target Name="BuildDesktopFrontend" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectFile)' == 'ZapretManager.csproj'"
+          Inputs="@(DesktopFrontendInput)"
+          Outputs="$(DesktopFrontendFiles)">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(MSBuildProjectDirectory)\Preview\web"
+          Condition="!Exists('$(MSBuildProjectDirectory)\Preview\web\node_modules\esbuild\package.json')" />
+    <Exec Command="npm run build -- --desktop --output-dir=&quot;$(DesktopFrontendDirectory)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)\Preview\web" />
+  </Target>
+
+</Project>
+
+
+
+
+
+
+
+
+
+
+
+

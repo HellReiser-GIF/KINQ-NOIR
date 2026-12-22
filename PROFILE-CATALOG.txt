@@ -1,0 +1,27 @@
+Официальный выпуск Flowseal 2.0.0 (24 профиля), проверенный SHA-256 архива:
+d684dd566ff286a4c4fc5615e06455058859f01e98142e2853468a9509ac3d70
+
+general (ALT).bat
+general (ALT10).bat
+general (ALT11).bat
+general (ALT12).bat
+general (ALT13).bat
+general (ALT14).bat
+general (ALT2).bat
+general (ALT3).bat
+general (ALT4).bat
+general (ALT5).bat
+general (ALT6).bat
+general (ALT7).bat
+general (ALT8).bat
+general (ALT9).bat
+general (EXP).bat
+general (FAKE TLS AUTO ALT).bat
+general (FAKE TLS AUTO ALT2).bat
+general (FAKE TLS AUTO ALT3).bat
+general (FAKE TLS AUTO ALT4).bat
+general (FAKE TLS AUTO).bat
+general (SIMPLE FAKE ALT).bat
+general (SIMPLE FAKE ALT2).bat
+general (SIMPLE FAKE).bat
+general.bat

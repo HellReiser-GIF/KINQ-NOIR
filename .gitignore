@@ -1,0 +1,30 @@
+# Build output
+bin/
+obj/
+Release/
+IntermediateBuilds/
+
+# User / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.userprefs
+
+# Logs / temp
+*.log
+*.tmp
+*.temp
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Local service storage
+.zapret-manager/
+
+
+# JavaScript build output and local caches
+node_modules/
+Preview/web/dist*/
+*.pdb

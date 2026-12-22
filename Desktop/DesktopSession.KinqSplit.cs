@@ -1,0 +1,91 @@
+using System.Text.Json.Serialization;
+using ZapretManager.Models;
+using ZapretManager.Services;
+
+namespace ZapretManager.Desktop;
+
+internal sealed partial class DesktopSession
+{
+    private sealed record KinqSplitRequest([property: JsonRequired] string Profile,
+        [property: JsonRequired] string Allow, [property: JsonRequired] string Exclude);
+
+    private object ReadKinqSplit()
+    {
+        var installation = _installation;
+        string? reason = null;
+        if (installation is null) reason = "Сначала подключите папку Zapret на странице «Компоненты».";
+        else
+        {
+            try { KinqSplitProfileBuilder.VerifyEngine(installation); }
+            catch (Exception ex) { reason = ex.Message; }
+        }
+        var compatible = new List<object>();
+        if (reason is null && installation is not null)
+        {
+            foreach (var profile in installation.Profiles)
+            {
+                try
+                {
+                    KinqSplitProfileBuilder.ReadVerifiedSource(profile);
+                    compatible.Add(new { id = profile.FileName, name = profile.Name });
+                }
+                catch (Exception) { /* Unverified profiles can't be narrowed safely. */ }
+            }
+            if (compatible.Count == 0) reason = "Не найдено неизменённых профилей официального Flowseal 2.0.0.";
+        }
+        string? savedProfileId = null, savedSource = null, savedAllow = null, savedExclude = null;
+        if (reason is null && installation is not null)
+        {
+            // Recover the most recent valid saved draft. A tampered version isn't offered as a verified draft.
+            foreach (var profile in installation.Profiles.Where(p => KinqSplitProfileBuilder.IsGenerated(p.FileName))
+                .OrderByDescending(p => File.GetLastWriteTimeUtc(p.FilePath)).Take(10))
+            {
+                try
+                {
+                    KinqSplitProfileBuilder.ValidateGeneratedForUse(installation, profile);
+                    var stem = Path.GetFileNameWithoutExtension(profile.FileName);
+                    savedAllow = File.ReadAllText(Path.Combine(installation.ListsPath, stem + "-allow.txt")).Trim();
+                    savedExclude = File.ReadAllText(Path.Combine(installation.ListsPath, stem + "-exclude.txt")).Trim();
+                    if (savedExclude == "kinq-noir-unused.invalid") savedExclude = "";
+                    const string marker = "rem KINQ Split source: ";
+                    savedSource = File.ReadLines(profile.FilePath).Single(line => line.StartsWith(marker, StringComparison.Ordinal))[marker.Length..];
+                    savedProfileId = profile.FileName;
+                    break;
+                }
+                catch (Exception) { }
+            }
+        }
+        return new
+        {
+            available = reason is null,
+            reason,
+            profiles = compatible,
+            defaultAllow = KinqSplitProfileBuilder.DefaultAllow,
+            defaultExclude = KinqSplitProfileBuilder.DefaultExclude,
+            savedProfileId, savedSource, savedAllow, savedExclude
+        };
+    }
+
+    private object CreateKinqSplit(KinqSplitRequest request, CancellationToken token)
+    {
+        EnsureLiveOperation();
+        EnsureNoBlockedFlowsealRecovery();
+        token.ThrowIfCancellationRequested();
+        var installation = RequireInstallation();
+        KinqSplitProfileBuilder.VerifyEngine(installation);
+        var source = RequireProfile(request.Profile);
+        var result = KinqSplitProfileBuilder.Build(source, request.Allow, request.Exclude);
+        token.ThrowIfCancellationRequested();
+        // No changes to the current profile, service, lists, DNS or routing.
+        KinqSplitProfileBuilder.InstallGenerated(installation, result);
+        _installation = _discovery.TryLoad(installation.RootPath)
+            ?? throw new InvalidOperationException("Профиль записан, но каталог установки не удалось перечитать.");
+        if (!_installation.Profiles.Any(profile => profile.FileName.Equals(result.ProfileId, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Не удалось обнаружить созданный профиль.");
+        Log($"Smart Split: создан {result.ProfileId}; разрешено {result.AllowCount}, исключено {result.ExcludeCount}. Активное подключение не изменено.");
+        return new { profileId = result.ProfileId, allowCount = result.AllowCount, excludeCount = result.ExcludeCount };
+    }
+
+    private static void ValidateKinqSplitForUse(ZapretInstallation installation, ConfigProfile profile)
+        => KinqSplitProfileBuilder.ValidateGeneratedForUse(installation, profile);
+}
