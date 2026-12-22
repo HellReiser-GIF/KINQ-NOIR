@@ -1,0 +1,30 @@
+name: Ошибка / Bug report
+description: Сообщить об ошибке KINQ NOIR
+body:
+  - type: markdown
+    attributes:
+      value: "Проверьте, нет ли похожей задачи. Не размещайте пароли, токены, личные данные или необработанные логи."
+  - type: input
+    id: version
+    attributes:
+      label: Версия KINQ NOIR
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Устройство и версия ОС
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Что произошло и чего ожидали
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Шаги для воспроизведения
+    validations:
+      required: true
