@@ -96,7 +96,7 @@ internal sealed class KinqWindowsUpdate
         var matches = new List<string>();
         foreach (var line in sums.Split('\n'))
         {
-            var match = Regex.Match(line.TrimEnd('\r'), @"\A([a-fA-F0-9]{64})[ \t]+\*?([^\r\n]+)\z");
+            var match = Regex.Match(line.TrimEnd('\r').TrimStart('\uFEFF'), @"\A([a-fA-F0-9]{64})[ \t]+\*?([^\r\n]+)\z");
             if (match.Success && match.Groups[2].Value == file) matches.Add(match.Groups[1].Value.ToLowerInvariant());
         }
         if (matches.Count != 1) throw new InvalidDataException("В официальном SHA256SUMS.txt нет единственной контрольной суммы для этой сборки.");
@@ -225,6 +225,32 @@ internal sealed class KinqWindowsUpdate
             return Path.Combine(target, "ZapretManager.exe");
         }
         finally { if (Directory.Exists(temp)) { try { Directory.Delete(temp, true); } catch { } } }
+    }
+
+    // Hold the installed EXE open without write/delete sharing while its digest is matched to
+    // the already verified ZIP and the caller launches it. This narrows the privileged launch
+    // race, and prevents replacing a verified file through a writable destination directory.
+    internal static FileStream LockAndVerifyLaunchTarget(Staged stage, string exe)
+    {
+        using var source = new FileStream(stage.Archive, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (source.Length != stage.Release.Size || !string.Equals(Convert.ToHexString(SHA256.HashData(source)), stage.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Проверенный архив изменился перед запуском.");
+        source.Position = 0;
+        using var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen:true);
+        var candidates = archive.Entries.Where(e => e.FullName.Replace('\\','/').Split('/') is {Length:2} parts &&
+            string.Equals(parts[1], "ZapretManager.exe", StringComparison.Ordinal)).ToArray();
+        if (candidates.Length != 1) throw new InvalidDataException("В архиве отсутствует единственный основной EXE.");
+        using var member = candidates[0].Open();
+        var expected = SHA256.HashData(member);
+        var stream = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (!CryptographicOperations.FixedTimeEquals(expected, SHA256.HashData(stream)))
+                throw new InvalidDataException("Установленный EXE изменился перед запуском.");
+            stream.Position = 0;
+            return stream;
+        }
+        catch { stream.Dispose(); throw; }
     }
 
     internal static string ExtractSafe(Stream input, string temp, CancellationToken token)

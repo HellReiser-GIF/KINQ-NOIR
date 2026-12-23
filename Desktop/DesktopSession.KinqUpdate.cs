@@ -79,6 +79,7 @@ internal sealed partial class DesktopSession
         if (KinqStartOverride is not null) KinqStartOverride(startInfo);
         else
         {
+            using var verifiedLaunch = KinqWindowsUpdate.LockAndVerifyLaunchTarget(staged, executable);
             using var next = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Не удалось открыть новую версию. Предыдущая версия остаётся активной.");
         }
