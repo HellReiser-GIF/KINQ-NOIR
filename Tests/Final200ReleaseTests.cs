@@ -387,81 +387,22 @@ public sealed class Final200ReleaseTests : IDisposable
         Assert.DoesNotContain("FrameFlow", notices, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task ManagerSelfUpdate_AbortsCleanlyBeforeLaunchingUpdater_WhenPrepareForShutdownReturnsFalse()
-    {
-        var (session, _, appData) = CreateTestSessionWithInstallationAndAppData();
-        var prevEnv = Environment.GetEnvironmentVariable(AppDataPaths.AppDataOverrideEnvironmentVariable);
-        Environment.SetEnvironmentVariable(AppDataPaths.AppDataOverrideEnvironmentVariable, appData);
-        try
-        {
-            var candidateExe = Environment.ProcessPath!;
-            var candidateBytes = await File.ReadAllBytesAsync(candidateExe);
-            var candidateSha = "sha256:" + Convert.ToHexString(SHA256.HashData(candidateBytes)).ToLowerInvariant();
-            var candidateVersion = PortableExecutableValidator.ReadProductOrFileVersion(candidateExe) ?? "99.0.0";
-
-            using var server = StartLocalBinaryServer(candidateBytes, "/ZapretManager.exe");
-            var shutdownInvoked = false;
-            var prepCalledWith = string.Empty;
-
-            session.ManagerUpdateFetcher = (_, _) => Task.FromResult(new ManagerUpdateInfo
-            {
-                CurrentVersion = "1.0.0",
-                LatestVersion = candidateVersion,
-                IsUpdateAvailable = true,
-                DownloadUrl = server.Url,
-                DownloadDigest = candidateSha,
-                AssetFileName = "ZapretManager.exe"
-            });
-            session.PrepareForShutdownAsync = (reason, _) =>
-            {
-                prepCalledWith = reason;
-                return Task.FromResult(false);
-            };
-            session.ShutdownRequested += () => shutdownInvoked = true;
-
-            var payload = JsonSerializer.SerializeToElement(new { id = "manager", action = "update" });
-            await Assert.ThrowsAsync<OperationCanceledException>(() =>
-                session.ExecuteAsync("component", payload, CancellationToken.None));
-
-            Assert.Equal("selfUpdate", prepCalledWith);
-            Assert.False(shutdownInvoked);
-
-            var updateDir = AppDataPaths.GetManagerUpdateDirectory(appData);
-            if (Directory.Exists(updateDir))
-            {
-                Assert.Empty(Directory.GetFiles(updateDir, "tx-*.json"));
-                Assert.Empty(Directory.GetFiles(updateDir, "apply-manager-update-*.ps1"));
-                Assert.Empty(Directory.GetDirectories(updateDir, "staging-*"));
-            }
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(AppDataPaths.AppDataOverrideEnvironmentVariable, prevEnv);
-        }
-    }
-
-    [Fact]
-    public async Task ManagerUninstall_AbortsCleanlyBeforeDestructiveActions_WhenPrepareForShutdownReturnsFalse()
+    [Theory]
+    [InlineData("update")]
+    [InlineData("remove")]
+    public async Task PublicKinqBuildRejectsLegacyManagerUpdateOrRemoval(string action)
     {
         var (session, installRoot, _) = CreateTestSessionWithInstallationAndAppData();
-        var shutdownInvoked = false;
-        var prepCalledWith = string.Empty;
-
-        session.PrepareForShutdownAsync = (reason, _) =>
-        {
-            prepCalledWith = reason;
-            return Task.FromResult(false);
-        };
-        session.ShutdownRequested += () => shutdownInvoked = true;
-
-        var payload = JsonSerializer.SerializeToElement(new { id = "manager", action = "remove" });
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+        bool prepare = false, shutdown = false;
+        session.PrepareForShutdownAsync = (_, _) => { prepare = true; return Task.FromResult(true); };
+        session.ShutdownRequested += () => shutdown = true;
+        session.ManagerUpdateFetcher = (_, _) => throw new InvalidOperationException("Legacy fetch must never run");
+        var payload = JsonSerializer.SerializeToElement(new { id = "manager", action });
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             session.ExecuteAsync("component", payload, CancellationToken.None));
-
-        Assert.Equal("uninstall", prepCalledWith);
-        Assert.False(shutdownInvoked);
-        Assert.True(Directory.Exists(installRoot));
+        Assert.Contains("KINQ NOIR", error.Message);
+        Assert.False(prepare);
+        Assert.False(shutdown);
         Assert.True(File.Exists(Path.Combine(installRoot, "service.bat")));
     }
 

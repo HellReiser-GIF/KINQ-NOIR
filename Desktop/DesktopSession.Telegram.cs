@@ -23,7 +23,7 @@ internal sealed partial class DesktopSession
 
         if (request.Id == "manager")
         {
-            throw new InvalidOperationException("KINQ NOIR обновляется отдельной персональной сборкой.");
+            throw new InvalidOperationException("Используйте кнопку «Проверить обновления» KINQ NOIR. Обновление или удаление через прежний менеджер отключено.");
         }
 
         if (request.Id != "telegram")

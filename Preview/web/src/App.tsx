@@ -21,7 +21,6 @@ import { Button, IconButton, Status } from './ui/primitives';
 import { ScrollArea } from './ui/ScrollArea';
 import { Select } from './ui/Select';
 import { confirm, WorkspaceContext } from './workspace';
-import { portrait } from './kinq-portrait';
 import { KinqSplit } from './pages/KinqSplit';
 import { KinqMemory } from './pages/KinqMemory';
 import { KinqGame } from './pages/KinqGame';
@@ -315,7 +314,7 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
         <div className="kinq-brand"><div className="kinq-mark"><Zap size={25} fill="currentColor" /></div>
           <div className="kinq-wordmark"><strong>KINQ<span>.</span></strong><small>ZAPRET / NOIR</small></div>
         </div>
-        <div className="kinq-private"><span className="kinq-private-dot"/> PRIVATE EDITION</div>
+        <div className="kinq-private"><span className="kinq-private-dot"/> PUBLIC EDITION</div>
         <nav aria-label="Основная навигация">
           <div className="nav-group"><div className="nav-label">Управление</div>{nav(navigation.slice(0, 2))}</div>
           <div className="nav-group"><div className="nav-label">KINQ SMART</div>{nav(navigation.slice(2, 6))}</div>
@@ -325,8 +324,8 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
           {preview && <><div className="preview-label"><FlaskConical size={14} aria-hidden /><span>Демо-сценарий</span></div>
           <Select label="Демо-сценарий" className="scenario-select" value={state.scenario} options={scenarios}
             onChange={value => switchScenario(value as Scenario)} /></>}
-          <div className="kinq-owner"><img src={portrait} alt="Логотип KINQ NOIR" /><div><strong>KINQ</strong><small>PUBLIC EDITION</small></div></div>
-          <div className="sidebar-meta"><span>NOIR 1.1 · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
+          <div className="kinq-owner"><svg className="kinq-avatar" role="img" aria-label="Логотип KINQ NOIR" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#14111e"/><path d="M128 19 223 73V183L128 237 33 183V73Z" fill="#281d45" stroke="#bda7ff" strokeWidth="6"/><path d="M83 183V73h22l69 110h-25l-44-71v71Z" fill="#d5c7ff"/><path d="M174 73v68l-22-35V73Z" fill="#d5c7ff"/></svg><div><strong>KINQ</strong><small>PUBLIC EDITION</small></div></div>
+          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.2.0-rc.1'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
         </div>
       </aside>
       <div className="workspace">

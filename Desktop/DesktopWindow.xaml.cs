@@ -28,8 +28,8 @@ public partial class DesktopWindow : Window
     };
     private static readonly IReadOnlyDictionary<string, string> Links = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["project"] = "https://github.com/Valturere/zapretmanager-desktop",
-        ["manager"] = "https://github.com/Valturere/zapretmanager-desktop/releases",
+        ["project"] = "https://github.com/HellReiser-GIF/KINQ-NOIR",
+        ["manager"] = "https://github.com/HellReiser-GIF/KINQ-NOIR/releases",
         ["zapret"] = "https://github.com/Flowseal/zapret-discord-youtube/releases",
         ["telegram"] = "https://github.com/Flowseal/tg-ws-proxy/releases",
         ["guide"] = "https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/RU/CfProxy.md",
@@ -83,7 +83,7 @@ public partial class DesktopWindow : Window
     private bool _checkingInBackground;
     private string _page = "overview";
 
-    internal DesktopWindow(string? isolatedDirectory, UpdateAckContext? updateAck = null)
+    internal DesktopWindow(string? isolatedDirectory, UpdateAckContext? updateAck = null, bool renewKinqStartup = false)
     {
         InitializeComponent();
         _updateAck = updateAck;
@@ -103,6 +103,7 @@ public partial class DesktopWindow : Window
             CompleteConfirmedShutdown();
         });
         _session.Initialize(updateAck?.TransactionId);
+        if (renewKinqStartup && !_session.HasCriticalStartupError) _ = Dispatcher.BeginInvoke(() => _session.RefreshKinqStartupIfEnabled());
         if (!string.IsNullOrWhiteSpace(Environment.ProcessPath) && isolatedDirectory is null)
         {
             new StorageCleanupService().CleanupManagerUpdateArtifacts(
@@ -538,6 +539,8 @@ public partial class DesktopWindow : Window
                     "restartZapret" => "Перезапуск Zapret",
                     "setService" => "Настройка службы Windows",
                     "checkUpdates" => "Проверка обновлений",
+                    "kinqCheckUpdate" => "Проверка обновлений KINQ NOIR",
+                    "kinqInstallUpdate" => "Установка обновления KINQ NOIR",
                     "runDiagnostics" => "Диагностика",
                     "runProbe" => "Проверка профилей",
                     "zapretVersion" => "Подготовка сборки Zapret",

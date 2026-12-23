@@ -275,7 +275,7 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
         var zapretEntry = CurrentZapretCache;
         var zapretAvailable = CurrentZapretAvailable;
         var telegramEntry = _updateState.Telegram;
-        var managerEntry = isolated ? _updateState.Manager : null;
+        ComponentUpdateCacheEntry? managerEntry = null; // Only the KINQ release path updates this public build.
 
         var zapretComparison = EvaluateComponentComparison(
             isInstalled: installation is not null,
@@ -413,6 +413,9 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
         object? result = null;
         switch (operation)
         {
+            case "kinqCheckUpdate": Read<Empty>(payload); return await CheckAndDownloadKinqUpdateAsync(token);
+            case "kinqInstallUpdate": return await InstallKinqUpdateAsync(Read<KinqInstallUpdateRequest>(payload), token);
+            case "kinqCancelUpdate": Read<Empty>(payload); return CancelKinqUpdate();
             case "kinqMemoryGet": Read<Empty>(payload); return GetKinqMemory();
             case "kinqMemorySave": return SaveKinqMemory(Read<KinqMemorySave>(payload));
             case "kinqMemoryDelete": return DeleteKinqMemory(Read<KinqMemoryDelete>(payload));

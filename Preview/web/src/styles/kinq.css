@@ -32,7 +32,7 @@ html,body,#root {height:100%}
 .nav-item[aria-current="page"]::before {background:var(--primary);width:3px;inset-block:9px}
 .sidebar-footer {padding:10px 3px 4px}
 .kinq-owner {display:flex;gap:11px;align-items:center;border:1px solid var(--line);border-radius:13px;padding:9px;background:var(--surface);margin:7px 0}
-.kinq-owner img {width:51px;height:51px;border-radius:10px;object-fit:cover;object-position:center 42%;border:1px solid var(--primary)}
+.kinq-owner .kinq-avatar {width:51px;height:51px;border-radius:10px;object-fit:cover;object-position:center 42%;border:1px solid var(--primary)}
 .kinq-owner div {display:grid;gap:3px;overflow:hidden}
 .kinq-owner strong {font-size:15px;letter-spacing:.04em}
 .kinq-owner small {font-size:9px;letter-spacing:.09em;color:var(--muted);white-space:nowrap;font-weight:700}
@@ -78,7 +78,7 @@ h1 {font-size:34px;font-weight:750;letter-spacing:-.055em}
 .config-region,.component-entry,.dialog {border-radius:13px}
 .status-bar {font-size:11px;background:var(--surface)}
 @media(max-width:1050px){.app-shell {grid-template-columns:192px minmax(0,1fr)}.overview-primary{grid-template-columns:60px minmax(0,1fr) minmax(120px,.4fr);gap:13px;padding:19px}.overview-primary .overview-signal{width:55px;height:55px;border-radius:15px}.overview-signal svg{width:30px;height:30px}.main{--page-gutter:20px}.overview-grid{grid-template-columns:1fr}}
-@media(max-width:740px){.app-shell{grid-template-columns:65px minmax(0,1fr)}.sidebar{padding:7px}.kinq-brand{padding:6px 0;justify-content:center}.kinq-mark{width:42px;height:42px}.kinq-wordmark,.kinq-private,.kinq-owner div{display:none}.kinq-owner{justify-content:center;padding:4px}.kinq-owner img{width:35px;height:35px}.nav-item{padding:0;min-height:40px;justify-content:center}.kinq-topbar{padding:0 12px}.kinq-topbar>div:first-child>span,.kinq-topbar>div:first-child>i,.kinq-local{display:none!important}.workspace{grid-template-rows:35px minmax(0,1fr) 28px}.main{--page-gutter:15px}.overview-primary{grid-template-columns:1fr}.profile-summary{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:10px}.overview-primary .overview-signal{display:none}.kinq-metrics{grid-template-columns:1fr;gap:7px}.kinq-metric{min-height:80px}.kinq-metric strong{font-size:24px}h1{font-size:27px}}
+@media(max-width:740px){.app-shell{grid-template-columns:65px minmax(0,1fr)}.sidebar{padding:7px}.kinq-brand{padding:6px 0;justify-content:center}.kinq-mark{width:42px;height:42px}.kinq-wordmark,.kinq-private,.kinq-owner div{display:none}.kinq-owner{justify-content:center;padding:4px}.kinq-owner .kinq-avatar{width:35px;height:35px}.nav-item{padding:0;min-height:40px;justify-content:center}.kinq-topbar{padding:0 12px}.kinq-topbar>div:first-child>span,.kinq-topbar>div:first-child>i,.kinq-local{display:none!important}.workspace{grid-template-rows:35px minmax(0,1fr) 28px}.main{--page-gutter:15px}.overview-primary{grid-template-columns:1fr}.profile-summary{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:10px}.overview-primary .overview-signal{display:none}.kinq-metrics{grid-template-columns:1fr;gap:7px}.kinq-metric{min-height:80px}.kinq-metric strong{font-size:24px}h1{font-size:27px}}
 /* NOIR 1.1 feature pages */
 .sidebar .nav-group+.nav-group{margin-top:11px}.sidebar .nav-item{min-height:37px;margin-bottom:3px}
 .kinq-smart-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:15px}
@@ -104,3 +104,11 @@ h1 {font-size:34px;font-weight:750;letter-spacing:-.055em}
 .kinq-checkbox-line input{accent-color:var(--primary)}
 @media(max-width:850px){.kinq-smart-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:740px){.kinq-feature-grid{grid-template-columns:1fr}}
+
+.kinq-update-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;display:grid;gap:12px}
+.kinq-update-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.kinq-update-header>div{flex:1;min-width:200px}
+.kinq-update-header h2{margin:0;font-size:17px}
+.kinq-update-header p{margin:6px 0 0;font-size:12px}
+.kinq-update-card [role=status]:empty{display:none}
+.kinq-avatar{flex-shrink:0}

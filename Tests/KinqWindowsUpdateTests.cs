@@ -1,0 +1,155 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Security.Cryptography;
+using System.Diagnostics;
+using Xunit;
+using ZapretManager.Services;
+using ZapretManager.Desktop;
+
+namespace ZapretManager.Tests;
+
+public sealed class KinqWindowsUpdateTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "noir-update-test-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { } }
+    private static readonly string Hash = new('a',64);
+
+    private static object Release(string tag, bool pre, bool draft = false, string? maliciousUrl = null, bool digest = true, string? file = null)
+    {
+        var version = tag.Replace("windows-v", "").Split('-')[0];
+        var name = file ?? $"KINQ-NOIR-Windows-{version}-PUBLIC.zip";
+        return new { tag_name = tag, prerelease = pre, draft, assets = new[] {
+            new { name, size=20, digest=digest ? "sha256:"+Hash : null,
+                browser_download_url = maliciousUrl ?? $"https://github.com/{KinqWindowsUpdate.Repository}/releases/download/{tag}/{name}" }
+        }};
+    }
+
+    [Fact]
+    public void CatalogUsesHighestOfficialWindowsVersionWithoutDowngrade()
+    {
+        var releases = JsonSerializer.Serialize(new[]{Release("windows-v1.2.0-rc.2", true), Release("windows-v1.9.0", false, draft:true),
+            Release("v99.0.0",false), Release("windows-v1.3.0",false),
+            Release("windows-v1.10.0",false, maliciousUrl:"https://evil.example/x"),
+            Release("windows-v1.11.0",false,digest:false), Release("windows-v1.12.0",false,file:"malware.zip")});
+        Assert.Equal("1.3.0", KinqWindowsUpdate.SelectCandidate(releases, "1.2.0-rc.1")?.Version);
+        Assert.Null(KinqWindowsUpdate.SelectCandidate(releases, "1.3.0"));
+    }
+
+    [Fact]
+    public void StableChannelDoesNotInstallReleaseCandidates()
+    {
+        var releases = JsonSerializer.Serialize(new[]{Release("windows-v1.3.0-rc.1",true)});
+        Assert.Null(KinqWindowsUpdate.SelectCandidate(releases, "1.2.0"));
+        Assert.Equal("1.3.0-rc.1", KinqWindowsUpdate.SelectCandidate(releases, "1.2.0-rc.1")?.Version);
+    }
+
+    [Theory]
+    [InlineData("windows-v1.02.0")]
+    [InlineData("windows-v1.2.0-beta.1")]
+    [InlineData("v1.2.0")]
+    [InlineData("windows-v1.2.0-rc.0")]
+    public void InvalidTagRejected(string tag) => Assert.Null(KinqWindowsUpdate.ParseTag(tag));
+
+    [Fact]
+    public void ChecksumRequiresExactUniqueAssetName()
+    {
+        Assert.Equal(Hash,KinqWindowsUpdate.ParseChecksum($"{Hash}  update.zip\r\n","update.zip"));
+        Assert.Throws<InvalidDataException>(()=>KinqWindowsUpdate.ParseChecksum($"{Hash}  myupdate.zip","update.zip"));
+        Assert.Throws<InvalidDataException>(()=>KinqWindowsUpdate.ParseChecksum($"{Hash}  update.zip\n{Hash}  update.zip","update.zip"));
+    }
+
+    private static Stream Zip(params string[] entries)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+        {
+            foreach (var e in entries)
+            {
+                var item = zip.CreateEntry(e);
+                using var output = item.Open(); output.WriteByte(0x20);
+            }
+        }
+        stream.Position = 0;
+        return stream;
+    }
+
+    [Theory]
+    [InlineData("../bad")]
+    [InlineData("bundle/../bad")]
+    [InlineData("bundle/bad:stream")]
+    [InlineData("bundle/CON.txt")]
+    [InlineData("bundle/C:\\bad")]
+    [InlineData("/bundle/bad")]
+    public void UnsafeZipPathsAreRejected(string malicious)
+    {
+        Directory.CreateDirectory(_root);
+        using var stream=Zip(malicious);
+        Assert.Throws<InvalidDataException>(()=>KinqWindowsUpdate.ExtractSafe(stream,_root,CancellationToken.None));
+    }
+
+    [Fact]
+    public void ZipWithAllExpectedFilesExtractsToSeparateFolder()
+    {
+        Directory.CreateDirectory(_root);
+        using var stream=Zip("bundle/ZapretManager.exe","bundle/service.bat","bundle/bin/winws2.exe",
+            "bundle/bin/WinDivert.dll","bundle/bin/WinDivert64.sys","bundle/LICENSE","bundle/THIRD-PARTY-NOTICES.md");
+        Assert.Equal(Path.Combine(_root,"bundle"),KinqWindowsUpdate.ExtractSafe(stream,_root,CancellationToken.None));
+    }
+
+    [Fact]
+    public void DuplicateCaseInsensitiveEntryRejected()
+    {
+        Directory.CreateDirectory(_root);
+        using var stream=Zip("bundle/x.txt","bundle/X.txt");
+        Assert.Throws<InvalidDataException>(()=>KinqWindowsUpdate.ExtractSafe(stream,_root,CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ConfirmedInstallWaitsForSettingsFlushAndNeverStartsOnCancel()
+    {
+        Directory.CreateDirectory(_root);
+        var session = new DesktopSession(new AppSettingsService(_root), isolated:true);
+        var candidate = KinqWindowsUpdate.SelectCandidate(JsonSerializer.Serialize(new[]{Release("windows-v1.3.0",false)}),"1.2.0-rc.1")!;
+        var archive = Path.Combine(_root,"download.zip"); File.WriteAllText(archive,"dummy");
+        bool prepared=false, started=false, shutdown=false;
+        session.KinqReleaseCheckOverride = _ => Task.FromResult<KinqWindowsUpdate.Candidate?>(candidate);
+        session.KinqReleaseDownloadOverride = (_,_,_,_) => Task.FromResult(new KinqWindowsUpdate.Staged(candidate,archive,Hash));
+        session.KinqInstallPrepareOverride = (_,_,_) => { prepared=true; return "test.exe"; };
+        session.KinqStartOverride = _ => started=true;
+        session.ShutdownRequested += ()=>shutdown=true;
+        session.PrepareForShutdownAsync = (_,_) => Task.FromResult(false);
+        var result = await session.ExecuteAsync("kinqCheckUpdate", JsonSerializer.SerializeToElement(new {}),CancellationToken.None);
+        Assert.NotNull(result);
+        foreach (bool confirmed in new[]{false,true})
+            await Assert.ThrowsAsync<OperationCanceledException>(()=>session.ExecuteAsync("kinqInstallUpdate",
+                JsonSerializer.SerializeToElement(new { confirmed }),CancellationToken.None));
+        Assert.False(prepared); Assert.False(started); Assert.False(shutdown);
+        Assert.True(File.Exists(archive));
+    }
+
+    [Fact]
+    public async Task InstallLaunchesVerifiedSeparateExecutableOnlyAfterApproval()
+    {
+        Directory.CreateDirectory(_root);
+        var session = new DesktopSession(new AppSettingsService(_root), isolated:true);
+        var candidate = KinqWindowsUpdate.SelectCandidate(JsonSerializer.Serialize(new[]{Release("windows-v1.3.0",false)}),"1.2.0-rc.1")!;
+        var archive = Path.Combine(_root,"download.zip"); File.WriteAllText(archive,"dummy");
+        var installed = Path.Combine(_root,"KinqVersions","new","ZapretManager.exe");
+        var order = new List<string>();
+        ProcessStartInfo? launched=null;
+        session.KinqReleaseCheckOverride = _ => Task.FromResult<KinqWindowsUpdate.Candidate?>(candidate);
+        session.KinqReleaseDownloadOverride = (_,_,_,_) => Task.FromResult(new KinqWindowsUpdate.Staged(candidate,archive,Hash));
+        session.PrepareForShutdownAsync = (_,_) => { order.Add("flush"); return Task.FromResult(true); };
+        session.KinqInstallPrepareOverride = (_,_,_) => { order.Add("verified"); return installed; };
+        session.KinqStartOverride = psi => {order.Add("launch"); launched=psi;};
+        session.ShutdownRequested += ()=>order.Add("shutdown");
+        await session.ExecuteAsync("kinqCheckUpdate",JsonSerializer.SerializeToElement(new {}),CancellationToken.None);
+        await session.ExecuteAsync("kinqInstallUpdate",JsonSerializer.SerializeToElement(new { confirmed=true }),CancellationToken.None);
+        Assert.Equal(new[]{"flush","verified","launch","shutdown"}, order);
+        Assert.Equal(installed,launched!.FileName);
+        Assert.False(launched.UseShellExecute);
+        Assert.Contains(launched.ArgumentList,a=>a.StartsWith("--kinq-wait-for-pid="));
+        Assert.Contains("--settings-directory="+_root, launched.ArgumentList);
+        Assert.False(File.Exists(archive));
+    }
+}

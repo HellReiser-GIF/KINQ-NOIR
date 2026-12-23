@@ -24,7 +24,7 @@ internal sealed partial class DesktopSession
         "zapretVersion", "saveNetwork", "saveList", "beginSaveList", "commitSaveList",
         "openListInNotepad", "maintenance", "toggleTelegram", "saveTelegram", "autoTelegram", "component",
         "kinqSplitApply", "kinqSplitRestore", "kinqSwitchProfile", "kinqRollback", "kinqApplyProfile",
-        "kinqSafeSwitch", "kinqHealthRollback", "kinqMemoryApply", "kinqMemorySelect", "createKinqSplit"
+        "kinqSafeSwitch", "kinqInstallUpdate", "kinqHealthRollback", "kinqMemoryApply", "kinqMemorySelect", "createKinqSplit"
     };
 
     private readonly object _kinqGameGate = new();
