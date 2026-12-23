@@ -11,8 +11,8 @@
 | Платформа | Версия | Загрузка |
 | :--- | :--- | :--- |
 | **Windows 10 / 11, x64** | 1.1 Public RC | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.1.0-rc.1) |
-| **Android 12+** | 1.0.0 RC | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.0.0-rc.1/KINQ-NOIR-Mobile-1.0.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
-| **Android TV 12+** | 1.0.0 RC | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.0.0-rc.1/KINQ-NOIR-Mobile-1.0.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
+| **Android 12+** | 1.2.0 RC | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
+| **Android TV 12+** | 1.2.0 RC | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
 
 > Сейчас доступны предварительные выпуски (RC). Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
 
@@ -54,7 +54,7 @@
 
 ## О мобильной версии
 
-KINQ NOIR Mobile работает на Android 12+ и предусматривает два адаптивных режима интерфейса: смартфон и телевизор. В мобильной версии доступны локальный сетевой движок, профили, разделение по приложениям, списки доменов, DNS, анализ доступности и настройки автоматизации.
+KINQ NOIR Mobile работает на Android 12+ и предусматривает два адаптивных режима интерфейса: смартфон и телевизор. В мобильной версии доступны локальный сетевой движок, профили, разделение по приложениям, списки доменов, DNS, анализ доступности и настройки автоматизации. В 1.2.0 RC добавлены 116 стратегий DPI, выборочные HTTPS-проверки YouTube и Discord, а также подбор Telegram-прокси с переходом в Telegram для подключения. Фактическая работа в сети пользователя и Android TV ещё требует проверки.
 
 [**Все возможности Android и Android TV →**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile)
 
