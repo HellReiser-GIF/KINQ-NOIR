@@ -113,6 +113,28 @@ public sealed class KinqWindowsUpdateTests : IDisposable
     }
 
     [Fact]
+    public void LaunchDigestMatchesExactArchiveMemberAndRejectsTamper()
+    {
+        Directory.CreateDirectory(_root);
+        var zip = Path.Combine(_root, "archive.zip");
+        using (var stream = Zip("bundle/ZapretManager.exe"))
+        using (var output = File.Create(zip)) stream.CopyTo(output);
+        var exe = Path.Combine(_root, "ZapretManager.exe");
+        File.WriteAllBytes(exe, [0x20]);
+        var fileDigest = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant();
+        var candidate = new KinqWindowsUpdate.Candidate("windows-v1.3.0","1.3.0","test.zip",new FileInfo(zip).Length,
+            new Uri("https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.3.0/test.zip"),fileDigest,null);
+        var stage = new KinqWindowsUpdate.Staged(candidate,zip,fileDigest);
+        using (var locked = KinqWindowsUpdate.LockAndVerifyLaunchTarget(stage,exe))
+            Assert.Equal(0x20,locked.ReadByte());
+        File.WriteAllBytes(exe,[0x21]);
+        Assert.Throws<InvalidDataException>(()=>KinqWindowsUpdate.LockAndVerifyLaunchTarget(stage,exe));
+        File.WriteAllBytes(exe,[0x20]);
+        using (var output = File.AppendText(zip)) output.Write("changed");
+        Assert.Throws<InvalidDataException>(()=>KinqWindowsUpdate.LockAndVerifyLaunchTarget(stage,exe));
+    }
+
+    [Fact]
     public async Task ConfirmedInstallWaitsForSettingsFlushAndNeverStartsOnCancel()
     {
         Directory.CreateDirectory(_root);
