@@ -37,7 +37,7 @@ try {
  # Safe open/close of actual bundled WinDivert driver. The false filter matches zero packets; no traffic is captured or changed.
  try {
   $before=@(Get-CimInstance Win32_SystemDriver | Where-Object Name -Like 'WinDivert*' | ForEach-Object Name)
-  $lib=(Join-Path $bin 'WinDivert.dll').Replace('\','\\')
+  $lib=(Join-Path $bin 'WinDivert.dll').Replace([string][char]92,([string][char]92+[string][char]92))
   $src="using System; using System.Runtime.InteropServices; public static class NativeDivert { [DllImport(`"$lib`",CharSet=CharSet.Ansi,SetLastError=true,CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr WinDivertOpen(string filter,int layer,short priority,ulong flags); [DllImport(`"$lib`",SetLastError=true,CallingConvention=CallingConvention.Cdecl)] public static extern bool WinDivertClose(IntPtr h); }"
   Add-Type -TypeDefinition $src
   $h=[NativeDivert]::WinDivertOpen('false',0,0,[uint64]5)
