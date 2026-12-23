@@ -13,7 +13,7 @@ namespace ZapretManager.Services;
 internal sealed class KinqWindowsUpdate
 {
     internal const string Repository = "HellReiser-GIF/KINQ-NOIR";
-    internal const string CurrentVersion = "1.2.0-rc.1";
+    internal const string CurrentVersion = "1.2.0";
     internal const long MaxArchive = 256L * 1024 * 1024;
     internal const long MaxExpanded = 768L * 1024 * 1024;
     private static readonly Regex TagPattern = new(@"\Awindows-v(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})(?:-rc\.([1-9]\d{0,3}))?\z", RegexOptions.CultureInvariant);

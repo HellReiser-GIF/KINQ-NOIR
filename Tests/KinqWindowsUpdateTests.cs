@@ -43,6 +43,14 @@ public sealed class KinqWindowsUpdateTests : IDisposable
         Assert.Equal("1.3.0-rc.1", KinqWindowsUpdate.SelectCandidate(releases, "1.2.0-rc.1")?.Version);
     }
 
+    [Fact]
+    public void StableReleaseReplacesSameNumericReleaseCandidate()
+    {
+        var releases = JsonSerializer.Serialize(new[]{Release("windows-v1.2.0",false),Release("windows-v1.2.0-rc.2",true)});
+        Assert.Equal("1.2.0", KinqWindowsUpdate.SelectCandidate(releases, "1.2.0-rc.1")?.Version);
+        Assert.Null(KinqWindowsUpdate.SelectCandidate(releases, "1.2.0"));
+    }
+
     [Theory]
     [InlineData("windows-v1.02.0")]
     [InlineData("windows-v1.2.0-beta.1")]

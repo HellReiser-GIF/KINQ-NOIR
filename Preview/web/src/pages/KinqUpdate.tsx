@@ -9,7 +9,7 @@ type UpdateResult = {
 
 export function KinqUpdate() {
   const ctx = useWorkspace();
-  const version = ctx.state.components.manager.installed || '1.2.0-rc.1';
+  const version = ctx.state.components.manager.installed || '1.2.0';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
