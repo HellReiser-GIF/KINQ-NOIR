@@ -59,4 +59,4 @@ try {
  } finally {if(-not $app.HasExited){try{$app.Kill($true)}catch{}}}
  Save-QA
 } finally {Save-QA;Get-Content (Join-Path $qa 'release-result.json') -Raw}
-if($summary.profiles.Count -ne 24 -or @($summary.profiles|Where-Object result -ne 'pass').Count -gt 0 -or $summary.ui -notlike '11/11*'){exit 1}
+if($summary.profiles.Count -ne 24 -or @($summary.profiles|Where-Object result -ne 'pass').Count -gt 0 -or $summary.ui -notlike '11/11*' -or $summary.driver -notlike 'safe open/close passed*'){exit 1}
