@@ -135,6 +135,30 @@ public sealed class KinqWindowsUpdateTests : IDisposable
     }
 
     [Fact]
+    public void WindowsCanLaunchVerifiedReadLockedExecutable()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Directory.CreateDirectory(_root);
+        var systemCmd = Path.Combine(Environment.SystemDirectory,"cmd.exe");
+        var exe = Path.Combine(_root, "ZapretManager.exe");
+        File.Copy(systemCmd,exe);
+        var zip = Path.Combine(_root,"launch.zip");
+        using (var stream = File.Create(zip))
+        using (var archive = new ZipArchive(stream,ZipArchiveMode.Create))
+            archive.CreateEntryFromFile(exe,"bundle/ZapretManager.exe");
+        var digest = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))).ToLowerInvariant();
+        var candidate = new KinqWindowsUpdate.Candidate("windows-v1.3.0","1.3.0","test.zip",new FileInfo(zip).Length,
+            new Uri("https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.3.0/test.zip"),digest,null);
+        using var locked = KinqWindowsUpdate.LockAndVerifyLaunchTarget(new KinqWindowsUpdate.Staged(candidate,zip,digest),exe);
+        var psi = new ProcessStartInfo(exe) { UseShellExecute=false, CreateNoWindow=true };
+        psi.ArgumentList.Add("/d"); psi.ArgumentList.Add("/c"); psi.ArgumentList.Add("exit"); psi.ArgumentList.Add("0");
+        using var process = Process.Start(psi);
+        Assert.NotNull(process);
+        Assert.True(process.WaitForExit(10000));
+        Assert.Equal(0,process.ExitCode);
+    }
+
+    [Fact]
     public async Task ConfirmedInstallWaitsForSettingsFlushAndNeverStartsOnCancel()
     {
         Directory.CreateDirectory(_root);
