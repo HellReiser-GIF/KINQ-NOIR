@@ -22,6 +22,11 @@ try {
  $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
  $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($profiles.Count -ne 24){throw 'Expected 24 shipped BAT profiles'}
  $v=Invoke-Bounded $engine '--version' $bin 'engine-version';$summary.engineVersion=(Get-Content (Join-Path $qa 'engine-version.out.txt') -Raw).Trim();if($v -ne 0){throw "engine version exit $v"}
+ # Reproduce only the file initialization from service.bat :load_user_lists.
+ # No service, scheduled task, registry, DNS or packet filter changes.
+ $listdir=Join-Path $install 'lists'
+ $required=@{'ipset-exclude-user.txt'='203.0.113.113/32';'list-general-user.txt'="# Never leave this file empty`r`ndomain.example.abc";'list-exclude-user.txt'='domain.example.abc'}
+ foreach($name in $required.Keys){$file=Join-Path $listdir $name;if(-not(Test-Path $file)){Set-Content -Path $file -Encoding ascii -Value $required[$name]}}
  foreach($profile in $profiles){
   # Read the original shipped BAT's argument string, never execute service.bat or start network filters.
   $text=Get-Content $profile.FullName -Raw -Encoding utf8
