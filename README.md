@@ -10,11 +10,13 @@
 
 | Платформа | Версия | Загрузка |
 | :--- | :--- | :--- |
-| **Windows 10 / 11, x64** | 1.1 Public RC | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.1.0-rc.1) |
-| **Android 12+** | 1.2.0 RC | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
-| **Android TV 12+** | 1.2.0 RC | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
+| **Windows 10 / 11, x64** | 1.1.0 RC1 | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.1.0-rc.1) |
+| **Android 12+** | 1.2.0 RC1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
+| **Android TV 12+** | 1.2.0 RC1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
 
-> Сейчас доступны предварительные выпуски (RC). Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
+> Сейчас доступны предварительные выпуски (RC); номера версий Windows и Android / Android TV ведутся отдельно. Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
+
+> Примечание по Windows 1.1.0 RC1: в ранее опубликованном ZIP метаданные `ZapretManager.exe` могут показывать `2.0.0.0` (FileVersion / ProductVersion). Это старое значение поля версии, а не новый выпуск KINQ NOIR. Ориентируйтесь на тег релиза и контрольную сумму ZIP. Исходники `main` теперь содержат корректную версию 1.1.0; старый архив и его SHA-256 не изменены.
 
 ## Windows: возможности версии 1.1
 
