@@ -18,15 +18,35 @@ internal static class KinqServiceDiagnostics
         [
             new("youtube-site", "Сайт YouTube", "www.youtube.com", "/"),
             new("youtube-connectivity", "HTTP-запрос YouTube", "www.youtube.com", "/generate_204"),
+            new("youtube-root", "Основной домен", "youtube.com", "/"),
+            new("youtube-mobile", "Мобильная версия", "m.youtube.com", "/"),
+            new("youtube-short", "Короткие ссылки", "youtu.be", "/"),
+            new("youtube-embed", "Встроенный плеер (TLS/HTTP)", "www.youtube-nocookie.com", "/"),
+            new("youtube-api", "YouTube Data API (без ключа)", "youtube.googleapis.com", "/youtube/v3/videos?part=id"),
+            new("youtube-app-api", "API клиента (TLS/HTTP)", "youtubei.googleapis.com", "/"),
             new("youtube-image-cdn", "CDN изображений", "i.ytimg.com", "/"),
-            new("youtube-video-redirector", "Видеоредиректор (TLS/HTTP)", "redirector.googlevideo.com", "/")
+            new("youtube-image-alt", "Альтернативный CDN изображений", "i9.ytimg.com", "/"),
+            new("youtube-static", "Статические ресурсы", "s.ytimg.com", "/"),
+            new("youtube-avatars", "Аватары каналов", "yt3.ggpht.com", "/"),
+            new("youtube-avatars-alt", "Аватары каналов (другой CDN)", "yt3.googleusercontent.com", "/"),
+            new("youtube-video-redirector", "Видеоредиректор (TLS/HTTP)", "redirector.googlevideo.com", "/"),
+            new("youtube-video-manifest", "Сервер манифестов (TLS/HTTP)", "manifest.googlevideo.com", "/")
         ],
         "discord" =>
         [
             new("discord-web", "Сайт Discord", "discord.com", "/"),
             new("discord-discovery", "Публичный Gateway API", "discord.com", "/api/v10/gateway"),
             new("discord-gateway", "Gateway WebSocket", "gateway.discord.gg", "/?v=10&encoding=json", true),
-            new("discord-cdn", "CDN медиа (TLS/HTTP)", "cdn.discordapp.com", "/")
+            new("discord-cdn", "CDN медиа (TLS/HTTP)", "cdn.discordapp.com", "/embed/avatars/0.png"),
+            new("discord-media", "Медиапрокси", "media.discordapp.net", "/"),
+            new("discord-image-proxy-1", "Прокси изображений 1", "images-ext-1.discordapp.net", "/"),
+            new("discord-image-proxy-2", "Прокси изображений 2", "images-ext-2.discordapp.net", "/"),
+            new("discord-updates", "Обновления клиента", "updates.discord.com", "/"),
+            new("discord-invites", "Приглашения", "discord.gg", "/"),
+            new("discord-legacy", "Домен клиента (редирект)", "discordapp.com", "/"),
+            new("discord-download", "Загрузки клиента (TLS/HTTP)", "stable.dl2.discordapp.net", "/"),
+            new("discord-attachments", "Хранилище вложений (TLS/HTTP; без загрузки)", "discord-attachments-uploads-prd.storage.googleapis.com", "/"),
+            new("discord-status", "Страница состояния (вспомогательная)", "discordstatus.com", "/")
         ],
         _ => throw new ArgumentException("Выберите YouTube или Discord.")
     };

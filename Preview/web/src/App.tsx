@@ -325,7 +325,7 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
           <Select label="Демо-сценарий" className="scenario-select" value={state.scenario} options={scenarios}
             onChange={value => switchScenario(value as Scenario)} /></>}
           <div className="kinq-owner"><svg className="kinq-avatar" role="img" aria-label="Логотип KINQ NOIR" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#14111e"/><path d="M128 19 223 73V183L128 237 33 183V73Z" fill="#281d45" stroke="#bda7ff" strokeWidth="6"/><path d="M83 183V73h22l69 110h-25l-44-71v71Z" fill="#d5c7ff"/><path d="M174 73v68l-22-35V73Z" fill="#d5c7ff"/></svg><div><strong>KINQ</strong><small>PUBLIC EDITION</small></div></div>
-          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.3.3'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
+          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.3.4'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
         </div>
       </aside>
       <div className="workspace">

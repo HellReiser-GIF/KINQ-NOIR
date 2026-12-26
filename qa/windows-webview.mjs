@@ -38,7 +38,7 @@ try{
    const diagnostics=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return section ? {buttons:[...section.querySelectorAll('button')].map(b=>b.innerText),text:section.innerText}:null})()`);
    if(!diagnostics || !diagnostics.buttons.some(s=>s.includes('Проверить YouTube')) ||
       !diagnostics.buttons.some(s=>s.includes('Проверить Discord')) ||
-      !diagnostics.text.includes('буферизация — не проверено') || !diagnostics.text.includes('голос (UDP)'))
+      !diagnostics.text.includes('14 доменов / 15 целей') || !diagnostics.text.includes('12 доменов / 13 целей') || !diagnostics.text.includes('буферизация — не проверено') || !diagnostics.text.includes('голос (UDP)'))
       throw new Error('Separate service diagnostics controls or explicit limitations missing');
    results.at(-1).serviceDiagnosticsControls=true;
    // Do not trigger provider traffic or change the isolated fixture.

@@ -13,8 +13,14 @@ public sealed class KinqServiceDiagnosticsTests
     public async Task MapsSeparateFixedEndpointsWithoutPromotingHttpErrors(string service)
     {
         var endpoints = KinqServiceDiagnostics.Endpoints(service);
-        Assert.Equal(4, endpoints.Count);
-        Assert.Equal(4, endpoints.Select(x => x.Id).Distinct().Count());
+        Assert.Equal(service == "youtube" ? 15 : 13, endpoints.Count);
+        Assert.Equal(endpoints.Count, endpoints.Select(x => x.Id).Distinct().Count());
+        Assert.Equal(service == "youtube" ? 14 : 12, endpoints.Select(x => x.Domain).Distinct().Count());
+        Assert.All(endpoints, e => {
+            Assert.Equal(e.Domain, KinqHealthProbe.NormalizeDomain(e.Domain));
+            Assert.StartsWith("/", e.Path);
+            Assert.False(e.Path.StartsWith("//"));
+        });
         var result = await KinqServiceDiagnostics.CheckAsync(service, (endpoint, _) =>
             Task.FromResult(new KinqHealthResult(endpoint.Domain, "http-error", 404, 5, "test")),
             CancellationToken.None);

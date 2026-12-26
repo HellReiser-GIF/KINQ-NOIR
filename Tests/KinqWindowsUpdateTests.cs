@@ -68,9 +68,9 @@ public sealed class KinqWindowsUpdateTests : IDisposable
     public void StaticCatalogDistinguishesVerifiedEmptyAndUpToDateFromAvailable()
     {
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.3.2"));
-        Assert.Equal("1.3.3", KinqWindowsUpdate.CurrentVersion);
-        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.2"), "1.3.3"));
-        Assert.Equal("1.3.3", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.3"), "1.3.2")?.Version);
+        Assert.Equal("1.3.4", KinqWindowsUpdate.CurrentVersion);
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.3"), "1.3.4"));
+        Assert.Equal("1.3.4", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.4"), "1.3.3")?.Version);
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.2.0"), "1.3.2"));
         Assert.Equal("1.3.0", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.2.0")?.Version);
         Assert.Equal("1.3.2", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.2"), "1.2.1")?.Version);
