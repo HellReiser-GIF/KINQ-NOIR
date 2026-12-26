@@ -13,7 +13,7 @@ namespace ZapretManager.Services;
 internal sealed class KinqWindowsUpdate
 {
     internal const string Repository = "HellReiser-GIF/KINQ-NOIR";
-    internal const string CurrentVersion = "1.3.1";
+    internal const string CurrentVersion = "1.3.2";
     internal const string StableCatalogUrl = "https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json";
     internal const long MaxArchive = 256L * 1024 * 1024;
     internal const long MaxExpanded = 768L * 1024 * 1024;
@@ -138,7 +138,7 @@ internal sealed class KinqWindowsUpdate
     private static async Task<string> ReadStableCatalogAsync(CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(StableCatalogUrl));
-        request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.3.1");
+        request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.3.2");
         request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
         using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -169,7 +169,7 @@ internal sealed class KinqWindowsUpdate
         {
             if (!AllowedUri(uri)) throw new InvalidDataException("Получен небезопасный адрес загрузки обновления.");
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.3.1");
+            request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.3.2");
             if (uri.Host == "api.github.com")
             {
                 request.Headers.Accept.ParseAdd("application/vnd.github+json");

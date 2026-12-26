@@ -15,7 +15,7 @@ interface SplitInfo {
   savedAllow?: string | null;
   savedExclude?: string | null;
 }
-interface SplitResult { profileId: string; allowCount: number; excludeCount: number; }
+interface SplitResult { profileId: string; allowCount: number; excludeCount: number; profileIds?: string[]; equivalentVariants?: number; skipped?: string[]; }
 const exampleAllow = 'youtube.com\nyoutu.be\ngooglevideo.com\nytimg.com\ndiscord.com\ndiscord.gg\ndiscordapp.com\ndiscordapp.net';
 const exampleExclude = 'gosuslugi.ru\nsberbank.ru\nsber.ru\nvtb.ru\ntbank.ru\nyandex.ru\nya.ru\nvk.com\nmail.ru\nnalog.gov.ru';
 const lineCount = (value: string) => value.split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).length;
@@ -58,16 +58,16 @@ export function KinqSplit() {
     return () => { active = false; };
   }, [demo, invoke, installationIdentity]);
 
-  async function create() {
+  async function create(allCompatible = false) {
     setError(''); setResult(null);
-    if (!profile || !lineCount(allow)) { setError('Выберите исходную стратегию и хотя бы один домен.'); return; }
+    if ((!profile && !allCompatible) || !lineCount(allow)) { setError('Выберите исходную стратегию и хотя бы один домен.'); return; }
     if (demo) { setError('Демонстрация: профиль не записывается и сеть не изменяется.'); return; }
     if (!invoke) { setError('Движок недоступен.'); return; }
     setBusy(true);
     try {
-      const created = await invoke<SplitResult>({ operation: 'createKinqSplit', payload: { profile, allow, exclude } });
+      const created = await invoke<SplitResult>({ operation: 'createKinqSplit', payload: { profile, allow, exclude, allCompatible } });
       setResult(created);
-      ctx.notify('Smart Split: профиль создан. Сеть не изменена.', 'ok');
+      ctx.notify(created.profileIds ? 'Smart Split: набор создан. Сеть не изменена.' : 'Smart Split: профиль создан. Сеть не изменена.', 'ok');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }
@@ -107,12 +107,15 @@ export function KinqSplit() {
         </section>
       </div>
       <Callout tone="muted"><ListFilter size={16}/> Имя сайта должен распознать движок. ECH, соединение по IP и другие протоколы могут не совпасть с доменным списком. Это не VPN и не смена IP-адреса.</Callout>
+      <Callout tone="muted">Набор совместимости создаёт различные TCP+QUIC и TCP-варианты из проверенных исходных профилей для ваших доменов. Повторы не добавляются. Никакая стратегия не гарантирует работу у всех провайдеров; проверяйте их на своём подключении.</Callout>
       <div className="kinq-split-actions">
         <Button onClick={() => {setAllow(info.defaultAllow);setExclude(info.defaultExclude);setResult(null);}}>Вернуть примеры</Button>
-        <Button kind="primary" icon={Split} busy={busy} disabled={busy || Boolean(ctx.state.operation) || !profile || !lineCount(allow)} onClick={() => void create()}>Создать отдельный профиль</Button>
+        <Button data-testid="split-create-pack" icon={ListFilter} disabled={busy || Boolean(ctx.state.operation) || !info.profiles.length || !lineCount(allow)} onClick={() => void create(true)}>Создать набор совместимости</Button>
+        <Button kind="primary" icon={Split} busy={busy} disabled={busy || Boolean(ctx.state.operation) || !profile || !lineCount(allow)} onClick={() => void create(false)}>Создать отдельный профиль</Button>
       </div>
       {result && <div className="kinq-split-result">
-        <CheckCircle2 size={22}/><div><strong>Готово: {result.profileId}</strong><p>Доменов для обработки: {result.allowCount} · исключений: {result.excludeCount}. Текущий профиль не менялся.</p><p>Остановите текущий профиль и отдельно запустите созданный на странице «Стратегии», когда это удобно. Изменение списков создаст новый профиль.</p></div>
+        <CheckCircle2 size={22}/><div><strong>{result.profileIds ? "Готово: " + result.profileIds.length + " вариантов" : "Готово: " + result.profileId}</strong><p>Доменов для обработки: {result.allowCount} · исключений: {result.excludeCount}. Текущий профиль не менялся.</p><p>Остановите текущий профиль и отдельно запустите созданный на странице «Стратегии», когда это удобно. Изменение списков создаст новый профиль.</p></div>
+        {result.profileIds && <p>Одинаковых команд пропущено: {result.equivalentVariants ?? 0}. Несовместимых исходников: {result.skipped?.length ?? 0}. Новый набор доступен в обычном тестировании стратегий.</p>}
         <Button icon={ArrowRight} onClick={() => ctx.navigate('profiles')}>Стратегии</Button>
       </div>}
       <p className="kinq-split-note">При создании проверяется SHA-256 исходных BAT, ядра и Lua. Из исходных правил берутся только доменные группы HTTP/TLS и QUIC; общие IPSet, GameFilter, голосовые IP-правила и сторонние списки не входят в новый профиль. Обновили ядро — создайте новый профиль из поддерживаемого релиза.</p>

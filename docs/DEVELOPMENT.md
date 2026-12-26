@@ -10,23 +10,23 @@ dotnet publish ZapretManager.csproj -c Release -r win-x64 --self-contained true 
 
 Выполнены: компиляция win-x64, TypeScript, 10 автоматических тестов UI, отдельные проверки логики профилей, памяти сетей, игровой защиты и контроля доступности. Целостность ZIP проверена; содержимое сетевого ядра и 24 профилей соответствует исходному комплекту. Полноценный запуск на чистой Windows и работа сетевого ядра в реальном подключении не подтверждены. Выпуск RC.
 
-## Проверка обновлений приложения (1.3.1)
+## Проверка обновлений приложения (1.3.2)
 
-Используется только официальный репозиторий KINQ NOIR, теги Windows и SHA-256. Проверка и загрузка не меняют сетевые профили, а установка подтверждается пользователем. CI на Windows Server 2022 проверяет исходники и запакованный EXE, 24 профиля в режиме dry-run, WinDivert с фильтром false, загрузку всех 11 экранов. Проверка на конкретном провайдере и физическом ПК остаётся отдельной задачей.
+Используется только официальный репозиторий KINQ NOIR, теги Windows и SHA-256. Проверка и загрузка не меняют сетевые профили, а установка подтверждается пользователем. CI на Windows Server 2022 проверяет исходники и запакованный EXE, исходные и все дополнительные профили в режиме dry-run, WinDivert с фильтром false, загрузку всех 11 экранов. Проверка на конкретном провайдере и физическом ПК остаётся отдельной задачей.
 
 ### Публикация стабильного каталога обновлений (владелец репозитория)
 
-Windows 1.3.1 читает небольшой статический JSON напрямую из своего репозитория:
+Windows 1.3.2 читает небольшой статический JSON напрямую из своего репозитория:
 `https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json`.
 Лимит анонимного GitHub API больше не влияет на проверку. Пустой массив означает, что стабильных релизов ещё нет. HTTP-ошибка, неправильный формат, неполные данные или конфликт контрольных сумм — ошибка проверки, а не сообщение об актуальной версии.
 
-1. Перед публикацией убедиться, что проверена **точная** Windows-сборка; тег `windows-v1.3.1`, архив `KINQ-NOIR-Windows-1.3.1-PUBLIC.zip`, контрольные суммы `SHA256SUMS.txt`. Названия и версия EXE должны совпадать. Не публиковать кандидата как stable до приёмки.
+1. Перед публикацией убедиться, что проверена **точная** Windows-сборка; тег `windows-v1.3.2`, архив `KINQ-NOIR-Windows-1.3.2-PUBLIC.zip`, контрольные суммы `SHA256SUMS.txt`. Названия и версия EXE должны совпадать. Не публиковать кандидата как stable до приёмки.
 2. После публикации stable-релиза (не draft и не prerelease) получить JSON через уже авторизованный официальный `gh` CLI: `gh api repos/HellReiser-GIF/KINQ-NOIR/releases/latest | Set-Content -Encoding utf8 release.json`. Если релиза ещё нет, оставить `[]`; не превращать ошибки доступа в пустой каталог.
 3. Скачать или использовать ранее верифицированные **точные** файлы опубликованного релиза и запустить из корня исходников (указать реальные пути):
 
 ```powershell
-./qa/windows-generate-stable-catalog.ps1 -ReleaseJsonPath release.json -ArchivePath KINQ-NOIR-Windows-1.3.1-PUBLIC.zip -ChecksumsPath SHA256SUMS.txt
-./qa/windows-generate-stable-catalog.ps1 -ReleaseJsonPath release.json -ArchivePath KINQ-NOIR-Windows-1.3.1-PUBLIC.zip -ChecksumsPath SHA256SUMS.txt -Check
+./qa/windows-generate-stable-catalog.ps1 -ReleaseJsonPath release.json -ArchivePath KINQ-NOIR-Windows-1.3.2-PUBLIC.zip -ChecksumsPath SHA256SUMS.txt
+./qa/windows-generate-stable-catalog.ps1 -ReleaseJsonPath release.json -ArchivePath KINQ-NOIR-Windows-1.3.2-PUBLIC.zip -ChecksumsPath SHA256SUMS.txt -Check
 ```
 
 4. Опубликовать только проверенный `updates/stable-releases.json` обычным разрешённым коммитом владельца в `main` после подтверждения релиза. Не коммитить `release.json`, локальные архивы или токены. Обычный QA остаётся `contents: read`; права workflow не расширяются. При снятии релиза с публикации или замене последнего stable обновить каталог через ту же процедуру, используя новый действительный latest stable. Только если независимо подтверждено отсутствие stable, допускается `-NoStableRelease`.

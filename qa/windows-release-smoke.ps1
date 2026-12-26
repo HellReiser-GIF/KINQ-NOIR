@@ -14,14 +14,22 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
 }
 try {
  $zip=Join-Path $root 'release.zip'
- if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.1-rc.1 (candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.2-rc.1 (candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
  $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
  if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
  if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
  Expand-Archive $zip (Join-Path $root 'extract') -Force
  $exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File);if($exes.Count -ne 1){throw 'Expected one published application'};$manager=$exes[0].FullName;$install=$exes[0].Directory.FullName;$bin=Join-Path $install 'bin';$engine=Join-Path $bin 'winws2.exe'
  $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
- $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($profiles.Count -ne 24){throw 'Expected 24 shipped BAT profiles'}
+ $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($env:QA_LOCAL_ZIP){
+   $stockCount=@($profiles | Where-Object Name -NotMatch '^kinq-split-').Count
+   $generatedCount=@($profiles | Where-Object Name -Match '^kinq-split-').Count
+   if($stockCount -ne 24 -or $generatedCount -ne 48){throw 'Expected stock plus distinct verified compatibility pack'}
+   dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- verify $install
+   if($LASTEXITCODE -ne 0){throw 'Compatibility pack validation failed'}
+   $summary.stockProfiles=$stockCount; $summary.generatedProfiles=$generatedCount; $env:QA_PACK_COUNT=[string]$generatedCount
+ } elseif($profiles.Count -ne 24){throw 'Expected 24 shipped BAT profiles'}
+ $summary.expectedProfiles=$profiles.Count
  $v=Invoke-Bounded $engine '--version' $bin 'engine-version';$summary.engineVersion=(Get-Content (Join-Path $qa 'engine-version.out.txt') -Raw).Trim();if($v -ne 0){throw "engine version exit $v"}
  # Reproduce only the file initialization from service.bat :load_user_lists.
  # No service, scheduled task, registry, DNS or packet filter changes.
@@ -70,4 +78,4 @@ try {
  } finally {if(-not $app.HasExited){try{$app.Kill($true)}catch{}}}
  Save-QA
 } finally {Save-QA;Get-Content (Join-Path $qa 'release-result.json') -Raw}
-if($summary.profiles.Count -ne 24 -or @($summary.profiles|Where-Object result -ne 'pass').Count -gt 0 -or $summary.ui -notlike '11/11*' -or $summary.driver -notlike 'safe open/close passed*'){exit 1}
+if($summary.profiles.Count -ne $summary.expectedProfiles -or @($summary.profiles|Where-Object result -ne 'pass').Count -gt 0 -or $summary.ui -notlike '11/11*' -or $summary.driver -notlike 'safe open/close passed*'){exit 1}

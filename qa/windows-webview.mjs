@@ -30,6 +30,32 @@ try{
   {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
  }
+ // Exercise the new real UI entry point on the already generated default pack. Re-running
+ // it must verify the same immutable files, not install a service or create duplicates.
+ if (process.env.QA_PACK_COUNT) {
+  const found=await evaluate('(() => {const button=[...document.querySelectorAll("nav button")].find(x=>x.getAttribute("aria-label")==="Smart Split"); if(!button)return false;button.click();return true})()');
+  if(!found)throw new Error('Smart Split navigation unavailable');
+  let ready=false;
+  for(let i=0;i<30;i++){
+   ready=await evaluate('(() => {const b=document.querySelector("[data-testid=split-create-pack]");return !!b&&!b.disabled})()');
+   if(ready)break;await sleep(1000);
+  }
+  if(!ready)throw new Error('Smart Split compatibility pack button never became ready');
+  await evaluate('document.querySelector("[data-testid=split-create-pack]").click();true');
+  let text='';
+  for(let i=0;i<30;i++){
+   text=await evaluate('document.querySelector(".kinq-split-result")?.innerText||""');
+   if(text.includes(process.env.QA_PACK_COUNT)&&text.includes('вариантов'))break;
+   await sleep(1000);
+  }
+  if(!text.includes(process.env.QA_PACK_COUNT)||!text.includes('вариантов'))throw new Error('Smart Split pack did not validate successfully: '+text);
+  const screenshot=await cdp('Page.captureScreenshot',{format:'png'});
+  await fs.writeFile(path.join(out,'window-compatibility-pack.png'),Buffer.from(screenshot.data,'base64'));
+  console.log('Verified actual Smart Split UI pack:',process.env.QA_PACK_COUNT,'distinct added candidates');
+  const settings=await evaluate('(() => {const button=[...document.querySelectorAll("nav button")].find(x=>x.getAttribute("aria-label")==="Настройки");if(!button)return false;button.click();return true})()');
+  if(!settings)throw new Error('Unable to return to Settings for updater test');
+  await sleep(350);
+ }
  const brand=await evaluate(`(() => ({image:[...document.querySelectorAll('.kinq-owner img')].map(img=>({loaded:img.complete && img.naturalWidth>0,alt:img.alt})),svg:!!document.querySelector('.kinq-owner svg[role="img"]'),privateBadge:document.querySelector('.kinq-private')?.innerText}))()`);
  if((!brand.svg && (!brand.image.length || !brand.image.every(x=>x.loaded))) || /PRIVATE EDITION/i.test(brand.privateBadge||'')) throw new Error('Public branding logo/label check failed: '+JSON.stringify(brand));
  // The first-party static catalog may not yet be deployed on main for QA builds.

@@ -10,20 +10,20 @@
 
 | Платформа | Версия | Загрузка |
 | :--- | :--- | :--- |
-| **Windows 10 / 11, x64** | 1.3.1 | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.3.1/KINQ-NOIR-Windows-1.3.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.3.1) |
-| **Android 12+** | 1.3.1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.1/KINQ-NOIR-Mobile-1.3.1.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
-| **Android TV 12+** | 1.3.1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.1/KINQ-NOIR-Mobile-1.3.1.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
+| **Windows 10 / 11, x64** | 1.3.2 | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.3.2/KINQ-NOIR-Windows-1.3.2-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.3.2) |
+| **Android 12+** | 1.3.2 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.2/KINQ-NOIR-Mobile-1.3.2.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
+| **Android TV 12+** | 1.3.2 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.2/KINQ-NOIR-Mobile-1.3.2.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
 
-> Стабильный номер выпуска Windows, Android и Android TV синхронизирован. Указаны стабильные релизы; для телефона и телевизора используется один универсальный APK. Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
+> Стабильные выпуски Windows, Android и Android TV синхронизируются по общему номеру. Указаны стабильные релизы; для телефона и телевизора используется один универсальный APK. Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
 
-> Примечание по Windows 1.1.0 RC1: в ранее опубликованном ZIP метаданные `ZapretManager.exe` могут показывать `2.0.0.0` (FileVersion / ProductVersion). Это старое значение поля версии, а не новый выпуск KINQ NOIR. Ориентируйтесь на тег релиза и контрольную сумму ZIP. В Windows 1.3.1 номер в интерфейсе, FileVersion и ProductVersion согласован; старый архив 1.1.0 RC1 и его SHA-256 не изменены.
+> Примечание по Windows 1.1.0 RC1: в ранее опубликованном ZIP метаданные `ZapretManager.exe` могут показывать `2.0.0.0` (FileVersion / ProductVersion). Это старое значение поля версии, а не новый выпуск KINQ NOIR. Ориентируйтесь на тег релиза и контрольную сумму ZIP. В Windows 1.3.2 номер в интерфейсе, FileVersion и ProductVersion согласован; старый архив 1.1.0 RC1 и его SHA-256 не изменены.
 
-## Windows: возможности версии 1.3.1
+## Windows: возможности версии 1.3.2
 
 | Функция | Что она делает |
 | :--- | :--- |
 | **Обзор** | Показывает текущий профиль, режим работы, статус служб, компонентов и недавние события. Запуск и остановка из одного окна. |
-| **24 сетевых профиля** | Готовый комплект профилей Flowseal 2.0.0, каталог стратегий, ручной выбор и тестирование доступности. |
+| **Расширенный набор стратегий** | 24 исходных профиля Flowseal 2.0.0 и дополнительные уникальные Smart Split TCP+QUIC/TCP-варианты для ограниченного списка доменов. Автоматический выбор и тестирование доступности; результат зависит от сети. |
 | **Smart Split** | Обработка только выбранных доменов и поддоменов. Исключения имеют приоритет: остальные сайты остаются вне обработки Zapret. |
 | **Память сетей** | Сохраняет работающий профиль для известного подключения Windows после успешной проверки; предлагает его, когда вы возвращаетесь в эту сеть. |
 | **Game Guard** | Защищает от случайного переключения профилей и сетевых операций во время игры. Список игровых процессов можно настроить. |

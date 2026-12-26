@@ -87,7 +87,7 @@ export interface Operations {
   kinqInstallUpdate: { confirmed: boolean };
   kinqCancelUpdate: Record<string, never>;
   readKinqSplit: Record<string, never>;
-  createKinqSplit: { profile: string; allow: string; exclude: string };
+  createKinqSplit: { profile: string; allow: string; exclude: string; allCompatible?: boolean };
   kinqGameStatus: Record<string, never>;
   kinqGameSave: { enabled: boolean; processes: string[] };
   kinqMemoryGet: Record<string, never>;

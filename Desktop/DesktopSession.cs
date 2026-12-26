@@ -1812,7 +1812,7 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
         engine = new Engine(installation.Engine.Generation, installation.Engine.ExecutableName,
             installation.Engine.LuaPath is not null,
             new Capabilities(installation.Engine.SupportsYouTubeWs, installation.Engine.SupportsAdvancedGameFilter)),
-        profiles = installation.Profiles.Select(profile => new { id = profile.FileName, profile.Name, file = profile.FileName, format = "BAT" })
+        profiles = installation.Profiles.Select(profile => new { id = profile.FileName, name = KinqSplitProfileBuilder.Describe(profile), file = profile.FileName, format = "BAT" })
     };
 
     private object Release(ZapretReleaseCatalog.Release release) => new

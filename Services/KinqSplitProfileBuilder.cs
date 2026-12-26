@@ -8,6 +8,7 @@ using ZapretManager.Models;
 namespace ZapretManager.Services;
 
 internal sealed record KinqSplitOutput(string ProfileId, byte[] Batch, byte[] AllowBytes, byte[] ExcludeBytes, int AllowCount, int ExcludeCount);
+internal sealed record KinqSplitPack(IReadOnlyList<KinqSplitOutput> Profiles, IReadOnlyList<string> Skipped, int EquivalentVariants);
 
 /// <summary>Strict, offline generator for the reviewed Flowseal 2.0.0 domain-only subset.
 /// Never executes source BATs, and refuses byte-modified source and engine files.</summary>
@@ -17,6 +18,7 @@ internal static class KinqSplitProfileBuilder
     internal const string DefaultAllow = "youtube.com\nyoutu.be\ngooglevideo.com\nytimg.com\ndiscord.com\ndiscord.gg\ndiscordapp.com\ndiscordapp.net";
     internal const string DefaultExclude = "gosuslugi.ru\nsberbank.ru\nsber.ru\nvtb.ru\ntbank.ru\nyandex.ru\nya.ru\nvk.com\nmail.ru\nnalog.gov.ru";
     private const string BaseHeader = "rem KINQ Split source: ";
+    private const string TcpHeader = "rem KINQ Split transport: TCP";
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
     internal static bool IsGenerated(string id) => id.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
@@ -90,7 +92,7 @@ internal static class KinqSplitProfileBuilder
         return domains.ToArray();
     }
 
-    internal static KinqSplitOutput Build(ConfigProfile source, string allowText, string excludeText)
+    internal static KinqSplitOutput Build(ConfigProfile source, string allowText, string excludeText, bool tcpOnly = false)
     {
         var sourceBytes = ReadVerifiedSource(source);
         var allow = NormalizeDomains(allowText, "через Zapret");
@@ -105,8 +107,10 @@ internal static class KinqSplitProfileBuilder
         var excludeBytes = Utf8.GetBytes(string.Join("\r\n", exFile) + "\r\n");
         var sourceText = Utf8.GetString(sourceBytes).TrimStart('\ufeff').Replace("\r\n", "\n");
         var (globals, sections) = ReadDomainSubset(sourceText);
+        if (tcpOnly) sections = sections.Where(section => section[0] == "--name=\"Domain TLS\"").ToList();
         var digestInputs = source.FileName + "\n" + Convert.ToHexString(SHA256.HashData(sourceBytes)) +
             "\n" + Convert.ToHexString(SHA256.HashData(allowBytes)) + "\n" + Convert.ToHexString(SHA256.HashData(excludeBytes));
+        if (tcpOnly) digestInputs += "\ntransport=tcp"; // preserve existing full-profile IDs
         var digest = Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(digestInputs))).ToLowerInvariant()[..20];
         var id = Prefix + digest;
         var options = new List<string>(globals);
@@ -121,13 +125,92 @@ internal static class KinqSplitProfileBuilder
             options.AddRange(section.Skip(2));
         }
         var batch = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n" + BaseHeader + source.FileName +
-            "\r\nrem KINQ NOIR Smart Split - immutable allowlist profile\r\n" +
+            "\r\n" + (tcpOnly ? TcpHeader + "\r\n" : "") + "rem KINQ NOIR Smart Split - immutable allowlist profile\r\n" +
             "cd /d \"%~dp0bin\"\r\nset \"BIN=%~dp0bin\\\"\r\nset \"LISTS=%~dp0lists\\\"\r\nset \"LUA=%~dp0lua\\\"\r\n" +
-            "start \"zapret: %~n0\" /min \"%BIN%winws2.exe\" --wf-tcp-out=80,443 --wf-udp-out=443 ^\r\n" +
+            "start \"zapret: %~n0\" /min \"%BIN%winws2.exe\" --wf-tcp-out=80,443" + (tcpOnly ? "" : " --wf-udp-out=443") + " ^\r\n" +
             string.Join(" ^\r\n", options) + "\r\n";
         return new KinqSplitOutput(id + ".bat", Utf8.GetBytes(batch), allowBytes, excludeBytes, allow.Length, exclude.Length);
     }
 
+
+    // Only the two supported transport scopes of hash-verified stock profiles. No speculative
+    // flags, broad IP rules, or scripts from unknown sources. Deduplicate identical command
+    // lines after removing per-file IDs, regardless of the originating stock profile's name.
+    internal static KinqSplitPack BuildPack(IEnumerable<ConfigProfile> sources, string allowText, string excludeText)
+    {
+        var allow = NormalizeDomains(allowText, "через Zapret");
+        var exclude = NormalizeDomains(excludeText, "напрямую");
+        if (allow.Length == 0 || allow.All(site => exclude.Any(ex => site == ex || site.EndsWith("." + ex, StringComparison.OrdinalIgnoreCase))))
+            throw new ArgumentException("Нет разрешённых доменов после исключений.");
+        var candidates = new List<KinqSplitOutput>();
+        var skipped = new List<string>();
+        var fingerprints = new HashSet<string>(StringComparer.Ordinal);
+        int equivalent = 0;
+        foreach (var source in sources.Where(p => KinqSplitVerifiedRelease.Profiles.ContainsKey(p.FileName))
+                     .OrderBy(p => p.FileName, StringComparer.OrdinalIgnoreCase))
+        {
+            KinqSplitOutput full, tcp;
+            try
+            {
+                full = Build(source, allowText, excludeText);
+                tcp = Build(source, allowText, excludeText, tcpOnly: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                skipped.Add(source.FileName);
+                continue;
+            }
+            foreach (var output in new[] { full, tcp })
+            {
+                var text = Utf8.GetString(output.Batch);
+                var command = text[text.IndexOf("start \"zapret:", StringComparison.Ordinal)..]
+                    .Replace(Path.GetFileNameWithoutExtension(output.ProfileId), "PROFILE", StringComparison.Ordinal);
+                if (fingerprints.Add(command)) candidates.Add(output);
+                else equivalent++;
+            }
+        }
+        if (candidates.Count == 0)
+            throw new InvalidOperationException("Не найдено ни одной проверенной совместимой стратегии.");
+        return new KinqSplitPack(candidates, skipped, equivalent);
+    }
+
+    // Validate all existing files before writing any candidate, refusing to overwrite
+    // prior or user-modified files. New files are published atomically, one BAT at a time.
+    internal static void InstallPack(ZapretInstallation installation, KinqSplitPack pack)
+    {
+        int added = pack.Profiles.Count(output => !File.Exists(Path.Combine(installation.RootPath, output.ProfileId)));
+        if (installation.Profiles.Count + added > 200)
+            throw new InvalidOperationException("Не более 200 профилей в одном каталоге. Удалите старые дубликаты вручную в отдельной копии.");
+        foreach (var output in pack.Profiles)
+        {
+            var stem = Path.GetFileNameWithoutExtension(output.ProfileId);
+            CheckImmutable(Path.Combine(installation.ListsPath, stem + "-allow.txt"), output.AllowBytes);
+            CheckImmutable(Path.Combine(installation.ListsPath, stem + "-exclude.txt"), output.ExcludeBytes);
+            CheckImmutable(Path.Combine(installation.RootPath, output.ProfileId), output.Batch);
+        }
+        foreach (var output in pack.Profiles) InstallGenerated(installation, output);
+    }
+
+    // Presentation only; runtime still validates the full generated BAT and all list files.
+    internal static string Describe(ConfigProfile profile)
+    {
+        if (!IsGenerated(profile.FileName)) return profile.Name;
+        try
+        {
+            var info = new FileInfo(profile.FilePath);
+            if (!info.Exists || info.Length > 128_000 || info.Attributes.HasFlag(FileAttributes.ReparsePoint)) return profile.Name;
+            var header = File.ReadLines(profile.FilePath).Take(6).ToArray();
+            var source = header.SingleOrDefault(x => x.StartsWith(BaseHeader, StringComparison.Ordinal))?[BaseHeader.Length..];
+            if (source is null || !KinqSplitVerifiedRelease.Profiles.ContainsKey(source)) return profile.Name;
+            var scope = header.Contains(TcpHeader, StringComparer.Ordinal) ? "TCP" : "TCP+QUIC";
+            var id = Path.GetFileNameWithoutExtension(profile.FileName);
+            return $"Smart Split {Path.GetFileNameWithoutExtension(source)} · {scope} · {id[Prefix.Length..Math.Min(id.Length, Prefix.Length + 6)]}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return profile.Name;
+        }
+    }
     // Hash-verified source is additionally reduced by an explicit allowlist of options.
     // Unknown options, absent per-section filters/payloads, and unexpected formats abort.
     private static (List<string> Globals, List<List<string>> Sections) ReadDomainSubset(string source)
@@ -206,14 +289,21 @@ internal static class KinqSplitProfileBuilder
         WriteImmutable(Path.Combine(installation.RootPath, output.ProfileId), output.Batch);
     }
 
-    private static void WriteImmutable(string path, byte[] bytes)
+    private static void CheckImmutable(string path, byte[] bytes)
     {
+        if (Directory.Exists(path)) throw new InvalidOperationException("Smart Split: на месте файла находится каталог.");
         if (File.Exists(path))
         {
             if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint) || !bytes.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
                 throw new InvalidOperationException("Smart Split: существующий сгенерированный файл изменён. Не перезаписываем его.");
             return;
         }
+    }
+
+    private static void WriteImmutable(string path, byte[] bytes)
+    {
+        CheckImmutable(path, bytes);
+        if (File.Exists(path)) return;
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -245,7 +335,8 @@ internal static class KinqSplitProfileBuilder
             throw new InvalidOperationException("Smart Split: списки отсутствуют или перенаправлены.");
         var allow = File.ReadAllBytes(allowPath);
         var exclude = File.ReadAllBytes(excludePath);
-        var built = Build(source, Utf8.GetString(allow), Utf8.GetString(exclude));
+        var tcpOnly = Utf8.GetString(batchBytes).Contains(TcpHeader + "\r\n", StringComparison.Ordinal);
+        var built = Build(source, Utf8.GetString(allow), Utf8.GetString(exclude), tcpOnly);
         if (!string.Equals(built.ProfileId, profile.FileName, StringComparison.OrdinalIgnoreCase) ||
             !built.Batch.AsSpan().SequenceEqual(batchBytes) || !built.AllowBytes.AsSpan().SequenceEqual(allow) ||
             !built.ExcludeBytes.AsSpan().SequenceEqual(exclude))

@@ -7,7 +7,7 @@ namespace ZapretManager.Desktop;
 internal sealed partial class DesktopSession
 {
     private sealed record KinqSplitRequest([property: JsonRequired] string Profile,
-        [property: JsonRequired] string Allow, [property: JsonRequired] string Exclude);
+        [property: JsonRequired] string Allow, [property: JsonRequired] string Exclude, bool AllCompatible = false);
 
     private object ReadKinqSplit()
     {
@@ -73,6 +73,27 @@ internal sealed partial class DesktopSession
         token.ThrowIfCancellationRequested();
         var installation = RequireInstallation();
         KinqSplitProfileBuilder.VerifyEngine(installation);
+        if (request.AllCompatible)
+        {
+            var pack = KinqSplitProfileBuilder.BuildPack(installation.Profiles, request.Allow, request.Exclude);
+            token.ThrowIfCancellationRequested();
+            KinqSplitProfileBuilder.InstallPack(installation, pack);
+            _installation = _discovery.TryLoad(installation.RootPath)
+                ?? throw new InvalidOperationException("Набор записан, но каталог установки не удалось перечитать.");
+            var installedIds = _installation.Profiles.Select(p => p.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (pack.Profiles.Any(p => !installedIds.Contains(p.ProfileId)))
+                throw new InvalidOperationException("Не удалось обнаружить часть созданных профилей.");
+            Log($"Smart Split: набор из {pack.Profiles.Count} совместимых вариантов; эквивалентных пропущено {pack.EquivalentVariants}, несовместимых исходников {pack.Skipped.Count}. Активное подключение не изменено.");
+            return new
+            {
+                profileId = pack.Profiles[0].ProfileId,
+                allowCount = pack.Profiles[0].AllowCount,
+                excludeCount = pack.Profiles[0].ExcludeCount,
+                profileIds = pack.Profiles.Select(p => p.ProfileId).ToArray(),
+                equivalentVariants = pack.EquivalentVariants,
+                skipped = pack.Skipped
+            };
+        }
         var source = RequireProfile(request.Profile);
         var result = KinqSplitProfileBuilder.Build(source, request.Allow, request.Exclude);
         token.ThrowIfCancellationRequested();

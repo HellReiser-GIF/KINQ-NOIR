@@ -98,7 +98,7 @@ public partial class App : System.Windows.Application
         try
         {
             var startHidden = e.Args.Any(arg => string.Equals(arg, "--start-hidden", StringComparison.OrdinalIgnoreCase));
-            // NOIR 1.3.1 uses only the guarded interface; the unguarded original legacy UI is not a fallback.
+            // NOIR 1.3.2 uses only the guarded interface; the unguarded original legacy UI is not a fallback.
             var updateAck = ParseUpdateAckContext(e.Args, startHidden);
             const string settingsPrefix = "--settings-directory=";
             var settingsArgument = e.Args.FirstOrDefault(arg => arg.StartsWith(settingsPrefix, StringComparison.OrdinalIgnoreCase));

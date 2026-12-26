@@ -67,12 +67,13 @@ public sealed class KinqWindowsUpdateTests : IDisposable
     [Fact]
     public void StaticCatalogDistinguishesVerifiedEmptyAndUpToDateFromAvailable()
     {
-        Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.3.1"));
-        Assert.Equal("1.3.1", KinqWindowsUpdate.CurrentVersion);
-        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.2.0"), "1.3.1"));
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.3.2"));
+        Assert.Equal("1.3.2", KinqWindowsUpdate.CurrentVersion);
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.2.0"), "1.3.2"));
         Assert.Equal("1.3.0", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.2.0")?.Version);
-        Assert.Equal("1.3.1", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.1"), "1.2.1")?.Version);
-        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.1"), "1.3.1"));
+        Assert.Equal("1.3.2", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.2"), "1.2.1")?.Version);
+        Assert.Equal("1.3.2", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.2"), "1.3.1")?.Version);
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.2"), "1.3.2"));
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.3.0"));
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.4.0"));
         Assert.Equal("https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json", KinqWindowsUpdate.StableCatalogUrl);
