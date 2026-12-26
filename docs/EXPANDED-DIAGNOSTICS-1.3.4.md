@@ -1,7 +1,7 @@
-# Expanded service diagnostics — candidate 1.3.4
+# Expanded service diagnostics — stable 1.3.4
 
 Previous version 1.3.3 checked four endpoints / three unique domains per service.
-1.3.4 candidate checks 15 YouTube endpoints / 14 distinct domains and 13 Discord endpoints / 12 distinct domains. These are bounded public targets chosen for different service functions, not a claim that every target is an independent physical server.
+1.3.4 checks 15 YouTube endpoints / 14 distinct domains and 13 Discord endpoints / 12 distinct domains. These are bounded public targets chosen for different service functions, not a claim that every target is an independent physical server.
 
 ## Fixed targets
 | Service | Host | Path | Purpose |

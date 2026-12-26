@@ -1,9 +1,8 @@
-# Independently signed strategy catalogue (1.3.3 candidate)
+# Independently signed strategy catalogue (1.3.4 stable)
 
 The separate owner-approved RSA-4096 public SPKI is pinned. Fingerprint SHA-256:
 `206c55adcb341440ac2de7272a3b0a5f8fbeb41e4783620bb779e5421f6f4908`.
-The private key remains protected offline; the first signed data envelope is not yet
-published. Do not copy any APK signing key or create a release key in CI.
+The private key remains protected offline; catalog sequence 2 is published for clients 1.3.3–1.3.4 (32 recipes). Do not copy any APK signing key or create a release key in CI.
 The envelope contains Base64 exact UTF-8 JSON
 payload, lowercase SHA-256 of payload, and Base64 RSA PKCS#1 v1.5 SHA-256 signature.
 No downloaded code, BAT, shell text, URLs, paths, URLs for keys or domain names are
