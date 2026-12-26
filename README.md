@@ -11,10 +11,10 @@
 | Платформа | Версия | Загрузка |
 | :--- | :--- | :--- |
 | **Windows 10 / 11, x64** | 1.2.1 | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.2.1/KINQ-NOIR-Windows-1.2.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.2.1) |
-| **Android 12+** | 1.2.0 RC1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
-| **Android TV 12+** | 1.2.0 RC1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.2.0-rc.1/KINQ-NOIR-Mobile-1.2.0.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
+| **Android 12+** | 1.3.1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.1/KINQ-NOIR-Mobile-1.3.1.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
+| **Android TV 12+** | 1.3.1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.1/KINQ-NOIR-Mobile-1.3.1.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
 
-> Номера версий Windows и Android / Android TV ведутся отдельно. Для Android пока указан предварительный выпуск (RC). Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
+> Номера версий Windows и Android / Android TV ведутся отдельно. Указаны стабильные релизы; для телефона и телевизора используется один универсальный APK. Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
 
 > Примечание по Windows 1.1.0 RC1: в ранее опубликованном ZIP метаданные `ZapretManager.exe` могут показывать `2.0.0.0` (FileVersion / ProductVersion). Это старое значение поля версии, а не новый выпуск KINQ NOIR. Ориентируйтесь на тег релиза и контрольную сумму ZIP. В Windows 1.2.1 номер в интерфейсе, FileVersion и ProductVersion согласован; старый архив 1.1.0 RC1 и его SHA-256 не изменены.
 
@@ -57,7 +57,9 @@
 
 ## О мобильной версии
 
-KINQ NOIR Mobile работает на Android 12+ и предусматривает два адаптивных режима интерфейса: смартфон и телевизор. В мобильной версии доступны локальный сетевой движок, профили, разделение по приложениям, списки доменов, DNS, анализ доступности и настройки автоматизации. В 1.2.0 RC добавлены 116 стратегий DPI, выборочные HTTPS-проверки YouTube и Discord, а также подбор Telegram-прокси с переходом в Telegram для подключения. Фактическая работа в сети пользователя и Android TV ещё требует проверки.
+KINQ NOIR Mobile работает на Android 12+ и предусматривает два адаптивных режима интерфейса: смартфон и телевизор. В мобильной версии доступны локальный сетевой движок, профили, разделение по приложениям, списки доменов, DNS, анализ доступности и настройки автоматизации. Доступны 116 стратегий DPI, выборочные HTTPS-проверки YouTube и Discord, а также подбор Telegram-прокси с переходом в Telegram для подключения. В 1.3.1 кнопка «Проверить обновления» использует официальный каталог стабильных версий, проверяет APK и передаёт установку Android после подтверждения. Проверка обновлений подтверждена на физическом телефоне; отдельный физический тест APK 1.3.1 на Android TV не проводился.
+
+**Переход со старых RC Android:** в 1.3.1 используется новый сертификат подписи, поэтому обновление поверх старой подписи может быть невозможно. Сначала экспортируйте и сохраните настройки; следуйте [инструкции миграции в релизе 1.3.1](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/tag/v1.3.1). Не удаляйте старое приложение без проверенной резервной копии.
 
 [**Все возможности Android и Android TV →**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile)
 
