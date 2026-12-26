@@ -61,6 +61,34 @@ public partial class App : System.Windows.Application
             }
         }
 
+        // New build waits for the old manager only when the verified updater requested a restart.
+        var waitArg = e.Args.FirstOrDefault(arg => arg.StartsWith("--kinq-wait-for-pid=", StringComparison.Ordinal));
+        if (waitArg is not null)
+        {
+            try
+            {
+                var parts = waitArg["--kinq-wait-for-pid=".Length..].Split(':');
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var pid) || pid <= 0 ||
+                    !long.TryParse(parts[1], out var ticks)) throw new InvalidDataException("Некорректный аргумент перезапуска.");
+                try
+                {
+                    using var previous = System.Diagnostics.Process.GetProcessById(pid);
+                    if (previous.StartTime.ToUniversalTime().Ticks == ticks)
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+                        await previous.WaitForExitAsync(timeout.Token);
+                    }
+                }
+                catch (ArgumentException) { } // The old process already exited.
+            }
+            catch (Exception ex)
+            {
+                DialogService.ShowError(new InvalidOperationException("Старая версия KINQ NOIR ещё работает. Закройте её и откройте новую версию.", ex), "KINQ NOIR");
+                Shutdown(1);
+                return;
+            }
+        }
+
         if (!EnsureSingleInstance())
         {
             Shutdown();
@@ -70,12 +98,12 @@ public partial class App : System.Windows.Application
         try
         {
             var startHidden = e.Args.Any(arg => string.Equals(arg, "--start-hidden", StringComparison.OrdinalIgnoreCase));
-            // NOIR 1.1 uses only the guarded interface; the unguarded original legacy UI is not a fallback.
+            // NOIR 1.2.1 uses only the guarded interface; the unguarded original legacy UI is not a fallback.
             var updateAck = ParseUpdateAckContext(e.Args, startHidden);
             const string settingsPrefix = "--settings-directory=";
             var settingsArgument = e.Args.FirstOrDefault(arg => arg.StartsWith(settingsPrefix, StringComparison.OrdinalIgnoreCase));
             var isolatedDirectory = settingsArgument is null ? null : Path.GetFullPath(settingsArgument[settingsPrefix.Length..].Trim().Trim('"'));
-            var desktop = new DesktopWindow(isolatedDirectory, updateAck);
+            var desktop = new DesktopWindow(isolatedDirectory, updateAck, waitArg is not null && e.Args.Contains("--kinq-renew-startup"));
             MainWindow = desktop;
             if (!startHidden) desktop.BringToFront();
             else desktop.ConfirmHiddenStartupIfNeeded();

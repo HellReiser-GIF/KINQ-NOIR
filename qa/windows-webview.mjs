@@ -1,0 +1,65 @@
+// Test the actual published EXE via WebView2's loopback debugging port, in an isolated QA directory.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+const out=process.env.QA_OUT;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let target;
+for(let i=0;i<60;i++){
+ try { const list=await (await fetch('http://127.0.0.1:9223/json/list',{signal:AbortSignal.timeout(1000)})).json(); target=list.find(x=>x.type==='page' && x.url==='https://zapretmanager.local/index.html'); if(target)break; } catch {}
+ await sleep(1000);
+}
+if(!target)throw new Error('Published executable did not expose its WebView2 local entry within 60 seconds');
+const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
+let id=0;const pending=new Map();const exceptions=[];
+ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id && pending.has(m.id)){const [ok,fail]=pending.get(m.id);pending.delete(m.id);if(m.error)fail(new Error(JSON.stringify(m.error)));else ok(m.result)} else if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.text)});
+const cdp=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;const t=setTimeout(()=>{pending.delete(n);reject(new Error(method+' timeout'))},10000);pending.set(n,[x=>{clearTimeout(t);resolve(x)},x=>{clearTimeout(t);reject(x)}]);ws.send(JSON.stringify({id:n,method,params}));});
+const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.text);return r.result.value;};
+try{
+ await cdp('Runtime.enable');await cdp('Page.enable');
+ let ready=false;for(let i=0;i<20;i++){ready=await evaluate(`!!document.querySelector('nav[aria-label="Основная навигация"]') && !!window.chrome?.webview`);if(ready)break;await sleep(500)}
+ if(!ready)throw new Error('WebView loads but application navigation never became ready');
+ const labels=await evaluate(`Array.from(document.querySelectorAll('nav button')).map(b=>b.getAttribute('aria-label'))`);
+ const expected=['Обзор','Стратегии','Smart Split','Память сетей','Игровая защита','Контроль и откат','Telegram','Сеть','Компоненты','Диагностика','Настройки'];
+ const results=[];
+ for(const name of expected){
+  const selected=await evaluate(`(() => {const button=[...document.querySelectorAll('nav button')].find(x=>x.getAttribute('aria-label').startsWith(${JSON.stringify(name)}));if(!button)return false;button.click();return true})()`);if(!selected)throw new Error('Missing page: '+name);
+  await sleep(350);
+  const info=await evaluate(`(() => ({active:document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label'),main:document.querySelector('main')?.innerText?.slice(0,2000),top:document.querySelector('.kinq-topbar')?.innerText}))()`);
+  if(!info.active?.startsWith(name)||!info.main?.trim())throw new Error('Page did not render: '+name);
+  results.push({name,active:info.active,mainTextLength:info.main.length});
+  {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
+  if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
+ }
+ const brand=await evaluate(`(() => ({image:[...document.querySelectorAll('.kinq-owner img')].map(img=>({loaded:img.complete && img.naturalWidth>0,alt:img.alt})),svg:!!document.querySelector('.kinq-owner svg[role="img"]'),privateBadge:document.querySelector('.kinq-private')?.innerText}))()`);
+ if((!brand.svg && (!brand.image.length || !brand.image.every(x=>x.loaded))) || /PRIVATE EDITION/i.test(brand.privateBadge||'')) throw new Error('Public branding logo/label check failed: '+JSON.stringify(brand));
+ // The first-party static catalog may not yet be deployed on main for QA builds.
+ // Verify the real button terminates, differentiating checked/no-update from unavailable.
+ const clicked=await evaluate(`(() => {const button=document.querySelector('[data-testid="kinq-check-updates"]'); if(!button || button.disabled)return false;button.click();return true})()`);
+ if(!clicked)throw new Error('Update check button unavailable in Settings');
+ let updateStatus='',updateOutcome='';
+ for(let i=0;i<60;i++){
+  const state=await evaluate(`(() => ({status:document.querySelector('[data-testid="kinq-update-status"]')?.innerText||'',error:document.querySelector('[data-testid="kinq-update-error"]')?.innerText||'',disabled:document.querySelector('[data-testid="kinq-check-updates"]')?.disabled}))()`);
+  if(!state.disabled && state.error){updateStatus=state.error;updateOutcome='unavailable';break;}
+  if(!state.disabled && state.status.includes('Установлена актуальная версия')){updateStatus=state.status;updateOutcome='checked-no-update';break;}
+  await sleep(1000);
+ }
+ if(!updateOutcome)throw new Error('Update check did not reach a truthful terminal state: '+updateStatus);
+ if(updateOutcome==='unavailable')console.warn('Live catalog not confirmed: '+updateStatus+'; do not mark stable until owner publishes catalog and live check passes.');
+ const shot=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-update-check.png'),Buffer.from(shot.data,'base64'));
+ // Soak: exercise real app navigation repeatedly for 10 minutes, watching for JS exceptions or blank pages.
+ const duration=600000,start=Date.now();let cycles=0,navigations=0;
+ while(Date.now()-start<duration){
+  for(const name of expected){
+   const current=await evaluate(`(() => {const button=[...document.querySelectorAll('nav button')].find(x=>x.getAttribute('aria-label').startsWith(${JSON.stringify(name)}));if(!button)return false;button.click();return true})()`);
+   if(!current)throw new Error('Navigation missing during soak: '+name);
+   await sleep(350);
+   const ok=await evaluate(`!!document.querySelector('main')?.innerText?.trim() && document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label')===${JSON.stringify(name)}`);
+   if(!ok||exceptions.length)throw new Error('Soak UI failure: '+name+' '+JSON.stringify(exceptions));navigations++;
+  }
+  cycles++;await sleep(2000);
+ }
+ const soak={seconds:Math.round((Date.now()-start)/1000),cycles,navigations,exceptions:exceptions.length};console.log('10-minute navigation soak',JSON.stringify(soak));
+ await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions},null,2));
+ console.log('Actual WebView2 application pages rendered:',results.length,'of',expected.length,'exceptions:',exceptions.length);
+ if(exceptions.length)throw new Error('WebView2 runtime reported uncaught exceptions');
+} finally { ws.close(); }

@@ -83,6 +83,9 @@ export interface ReleasePage {
 }
 
 export interface Operations {
+  kinqCheckUpdate: Record<string, never>;
+  kinqInstallUpdate: { confirmed: boolean };
+  kinqCancelUpdate: Record<string, never>;
   readKinqSplit: Record<string, never>;
   createKinqSplit: { profile: string; allow: string; exclude: string };
   kinqGameStatus: Record<string, never>;

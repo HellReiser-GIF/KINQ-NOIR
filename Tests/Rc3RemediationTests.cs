@@ -482,7 +482,8 @@ public sealed class Rc3RemediationTests : IDisposable
 
         var manager = doc.RootElement.GetProperty("components").GetProperty("manager");
         Assert.False(manager.GetProperty("updateAvailable").GetBoolean());
-        Assert.Equal("incompatible", manager.GetProperty("comparisonStatus").GetString());
+        // Public KINQ NOIR never exposes cached incompatible upstream manager versions.
+        Assert.Equal("unchecked", manager.GetProperty("comparisonStatus").GetString());
 
         // Incompatible comparison directly
         var inc = DesktopSession.EvaluateComponentComparison(true, "2.0.0-rc.3", "2.1.0", false, null, "Нет x64 asset");

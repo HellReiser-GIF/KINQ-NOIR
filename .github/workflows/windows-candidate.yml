@@ -1,0 +1,66 @@
+name: Windows 1.2.1 candidate build and QA
+on:
+  push:
+    branches: [qa/windows-1.2-rc]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Web interface tests
+        working-directory: Preview/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+      - name: Static catalog generator fixtures
+        shell: pwsh
+        run: ./qa/windows-catalog-generator-tests.ps1
+      - name: Native Windows tests
+        run: dotnet test Tests/ZapretManager.Tests.csproj -c Release --logger "trx;LogFileName=windows-tests.trx" --results-directory qa-results
+      - name: Upload source test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-source-test-results
+          path: qa-results
+          if-no-files-found: warn
+  package-and-smoke:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build candidate from current sources and verified original engine
+        shell: pwsh
+        run: ./qa/windows-package-candidate.ps1
+      - name: Test candidate ZIP, 24 profiles, driver and actual UI
+        shell: pwsh
+        run: ./qa/windows-release-smoke.ps1
+      - name: Upload QA results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-candidate-qa
+          path: qa-results
+          if-no-files-found: warn
+      - name: Upload tested candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-candidate-release
+          path: candidate-dist

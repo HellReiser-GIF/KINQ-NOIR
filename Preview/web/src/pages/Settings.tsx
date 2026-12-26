@@ -9,6 +9,7 @@ import { Button, Callout, PageHeader, Section, Setting, Switch } from '../ui/pri
 import { ScrollArea } from '../ui/ScrollArea';
 import { Select } from '../ui/Select';
 import { useWorkspace } from '../workspace';
+import { KinqUpdate } from './KinqUpdate';
 import type { Workspace } from '../workspace';
 
 const thirdPartyProjects: { id: LinkId; name: string; role: string }[] = [
@@ -120,16 +121,16 @@ export function openLicenses(workspace: Workspace) {
 }
 
 export function about(workspace: Workspace) {
-  const version = workspace.state.components.manager.installed || '2.0';
+  const version = workspace.state.components.manager.installed || '1.2.1';
   workspace.dialog({
-    title: 'О ZapretManager',
+    title: 'О KINQ NOIR',
     description: workspace.preview ? 'ZapretManager 2.0 Preview · интерактивный прототип интерфейса.' : `Версия ${version}`,
     body: close => <>
       <div className="dialog-content about-dialog">
         <div className="about-content">
           <div className="app-brand-icon" aria-hidden><Zap size={21} strokeWidth={2} /></div>
           <div>
-            <strong>ZapretManager {version}</strong>
+            <strong>KINQ NOIR {version}</strong>
             <p className="muted">React · TypeScript · WebView2 · .NET 10 · MIT License</p>
           </div>
         </div>
@@ -245,9 +246,10 @@ export function Settings() {
         <Switch label={label} checked={view[field]} onChange={value => updateField(field, value)} />
       </Setting>)}
     </Section>
-    <Section title="Обновления">
-      <Setting label="Автоматически проверять обновления" hint="Проверяет обновления при первом запуске после включения Windows и по интервалу.">
-        <Switch label="Автоматически проверять обновления" checked={view.updates}
+    <KinqUpdate />
+    <Section title="Обновления компонентов">
+      <Setting label="Автоматически проверять обновления компонентов" hint="Проверяет Zapret и Telegram; обновление KINQ NOIR запускается вручную кнопкой выше.">
+        <Switch label="Автоматически проверять обновления компонентов" checked={view.updates}
           onChange={value => updateField('updates', value)} />
       </Setting>
       <Setting label="Интервал проверки"><Select label="Интервал проверки" value={view.interval} disabled={!view.updates}

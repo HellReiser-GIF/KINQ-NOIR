@@ -1,0 +1,40 @@
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+$root=Join-Path $env:RUNNER_TEMP 'Noir-Windows-Candidate'
+$dist=Join-Path $env:GITHUB_WORKSPACE 'candidate-dist'
+New-Item $root,$dist -ItemType Directory -Force | Out-Null
+$priorZip=Join-Path $root 'prior.zip'
+Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $priorZip
+if((Get-FileHash $priorZip).Hash.ToLowerInvariant() -ne 'f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'){throw 'Previous package hash mismatch'}
+Expand-Archive $priorZip (Join-Path $root 'extract')
+$old=Join-Path $root 'extract/KINQ-NOIR-Windows-1.1-PUBLIC'
+$folder=Join-Path $root 'KINQ-NOIR-Windows-1.2.1-PUBLIC'
+Move-Item $old $folder
+$pub=Join-Path $root 'publish'
+dotnet publish ZapretManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
+if(!(Test-Path (Join-Path $pub 'ZapretManager.exe'))){throw 'Published manager missing'}
+Get-ChildItem $pub -Force | Where-Object Extension -ne '.pdb' | Copy-Item -Destination $folder -Recurse -Force
+foreach($name in 'LICENSE','THIRD-PARTY-NOTICES.md','SOURCE-NOTICES.txt','PROFILE-CATALOG.txt','START-RU.txt'){if(Test-Path $name){Copy-Item $name (Join-Path $folder $name) -Force}}
+Copy-Item 'docs' (Join-Path $folder 'docs') -Recurse -Force
+$start=Join-Path $folder '00-НАЧАТЬ-ЗДЕСЬ.txt'
+@'
+KINQ NOIR 1.2.1 — Windows 10/11 x64
+
+1. Распакуйте весь архив в постоянную папку, запустите ZapretManager.exe.
+2. В «Компоненты» укажите распакованную папку, если ядро не обнаружено. Включение сетевого профиля требует соответствующего разрешения Windows.
+3. Проверка обновлений приложения выполняется из KINQ NOIR: официальные релизы GitHub, контроль SHA-256, установка с подтверждением. Старый каталог сохраняется; не удаляйте его, пока служба использует прежнее ядро.
+4. Если требуется WebView2, установите официальный Microsoft Edge WebView2 Runtime: https://developer.microsoft.com/microsoft-edge/webview2/
+5. Не отключайте Defender и брандмауэр. Работа сети зависит от провайдера.
+6. Подробности и исходники: https://github.com/HellReiser-GIF/KINQ-NOIR
+Лицензии и уведомления сохранены. Публичная сборка без личной фотографии и данных.
+'@ | Set-Content -Encoding utf8 $start
+$manifest=Join-Path $folder 'SHA256SUMS.txt'
+Remove-Item $manifest -Force
+Get-ChildItem $folder -Recurse -File | Sort-Object FullName | ForEach-Object {"$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath($folder,$_.FullName).Replace([char]92,[char]47))"} | Set-Content -Encoding utf8 $manifest
+$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.2.1-PUBLIC.zip'
+Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
+$sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
+"$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')
+"QA_LOCAL_ZIP=$zip" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+"QA_EXPECTED_SHA=$sha" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+Write-Host "Candidate prepared: $zip SHA256=$sha"

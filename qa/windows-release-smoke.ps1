@@ -1,0 +1,73 @@
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$false
+$root=Join-Path $env:RUNNER_TEMP 'Noir-Windows-QA'
+$qa=Join-Path $env:GITHUB_WORKSPACE 'qa-results'
+New-Item $root,$qa -ItemType Directory -Force | Out-Null
+$env:QA_OUT=$qa
+$summary=[ordered]@{package='windows-v1.1.0-rc.1';os=(Get-CimInstance Win32_OperatingSystem).Caption;architecture=$env:PROCESSOR_ARCHITECTURE;archiveHash='';profiles=@();engineVersion='';driver='not run';ui='not run';limitations='No Russian ISP or desktop Windows 10/11 equivalence; no actual internet traffic modified; no Telegram component installed.'}
+function Save-QA { $summary | ConvertTo-Json -Depth 9 | Set-Content -Encoding utf8 (Join-Path $qa 'release-result.json') }
+function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,[int]$seconds=20){
+ $stdout=Join-Path $qa "$log.out.txt";$stderr=Join-Path $qa "$log.err.txt"
+ $proc=Start-Process -FilePath $exe -ArgumentList $arg -WorkingDirectory $working -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+ if(-not $proc.WaitForExit($seconds*1000)){try{$proc.Kill($true)}catch{};return -999}
+ return $proc.ExitCode
+}
+try {
+ $zip=Join-Path $root 'release.zip'
+ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.2.1-rc.1 (candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+ $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
+ if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
+ if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
+ Expand-Archive $zip (Join-Path $root 'extract') -Force
+ $exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File);if($exes.Count -ne 1){throw 'Expected one published application'};$manager=$exes[0].FullName;$install=$exes[0].Directory.FullName;$bin=Join-Path $install 'bin';$engine=Join-Path $bin 'winws2.exe'
+ $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
+ $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($profiles.Count -ne 24){throw 'Expected 24 shipped BAT profiles'}
+ $v=Invoke-Bounded $engine '--version' $bin 'engine-version';$summary.engineVersion=(Get-Content (Join-Path $qa 'engine-version.out.txt') -Raw).Trim();if($v -ne 0){throw "engine version exit $v"}
+ # Reproduce only the file initialization from service.bat :load_user_lists.
+ # No service, scheduled task, registry, DNS or packet filter changes.
+ $listdir=Join-Path $install 'lists'
+ $required=@{'ipset-exclude-user.txt'='203.0.113.113/32';'list-general-user.txt'="# Never leave this file empty`r`ndomain.example.abc";'list-exclude-user.txt'='domain.example.abc'}
+ foreach($name in $required.Keys){$file=Join-Path $listdir $name;if(-not(Test-Path $file)){Set-Content -Path $file -Encoding ascii -Value $required[$name]}}
+ foreach($profile in $profiles){
+  # Read the original shipped BAT's argument string, never execute service.bat or start network filters.
+  $text=Get-Content $profile.FullName -Raw -Encoding utf8
+  $m=[regex]::Match($text,'(?ims)^start\s+[^\r\n]*?"%BIN%winws2\.exe"\s*(.*)\z')
+  if(-not $m.Success){$summary.profiles+=@{name=$profile.Name;result='parse-failed'};continue}
+  $arg=$m.Groups[1].Value -replace '\^\s*\r?\n',' ' -replace '[\r\n]+',' '
+  $arg=$arg.Replace('%BIN%',"$bin\").Replace('%LUA%',"$install\lua\").Replace('%LISTS%',"$install\lists\").Replace('%GameFilterTCP%','12').Replace('%GameFilterUDP%','12').Replace('%GameFilter%','12').Replace('%YoutubeWSOptions%','').Replace('%YoutubeWSProfile%','')
+  if($arg -match '%[A-Za-z0-9_]+%'){$summary.profiles+=@{name=$profile.Name;result='unexpanded-variable'};continue}
+  $i=$summary.profiles.Count+1;$code=Invoke-Bounded $engine ('--dry-run '+$arg.Trim()) $bin "profile-$i" 20
+  $summary.profiles+=@{name=$profile.Name;exitCode=$code;result=if($code -eq 0){'pass'}else{'fail'}}
+  Write-Host "$($profile.Name): dry-run exit $code"
+ }
+ # Safe open/close of actual bundled WinDivert driver. The false filter matches zero packets; no traffic is captured or changed.
+ try {
+  $before=@(Get-CimInstance Win32_SystemDriver | Where-Object Name -Like 'WinDivert*' | ForEach-Object Name)
+  $lib=(Join-Path $bin 'WinDivert.dll').Replace([string][char]92,([string][char]92+[string][char]92))
+  $src="using System; using System.Runtime.InteropServices; public static class NativeDivert { [DllImport(`"$lib`",CharSet=CharSet.Ansi,SetLastError=true,CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr WinDivertOpen(string filter,int layer,short priority,ulong flags); [DllImport(`"$lib`",SetLastError=true,CallingConvention=CallingConvention.Cdecl)] public static extern bool WinDivertClose(IntPtr h); }"
+  Add-Type -TypeDefinition $src
+  $h=[NativeDivert]::WinDivertOpen('false',0,0,[uint64]5)
+  $err=[Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  if($h -eq [IntPtr](-1) -or $h -eq [IntPtr]::Zero){$summary.driver="safe open failed Win32=$err"}else{if(-not [NativeDivert]::WinDivertClose($h)){throw 'WinDivertClose failed'};$summary.driver='safe open/close passed (false filter)'}
+ } catch { $summary.driver='driver test failed: '+$_.Exception.Message } finally {
+  # Only remove a driver installed by this isolated test, never a pre-existing service.
+  if($null -ne $before){Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -Like 'WinDivert*' -and $_.Name -notin $before } | ForEach-Object { & sc.exe stop $_.Name | Out-Null; & sc.exe delete $_.Name | Out-Null }}
+ }
+ Save-QA
+ # Test the released binary, do not start a system service or apply a live network profile.
+ $settings=Join-Path $root 'isolated';New-Item $settings -ItemType Directory -Force|Out-Null
+ @{LastInstallationPath=$install;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
+ $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
+ $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
+ try {
+  node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-webview.mjs');$exit=$LASTEXITCODE
+  if($env:QA_LOCAL_ZIP){
+   $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
+   $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
+   if($summary.windowTitle -ne $expectedTitle){throw "Window title mismatch: expected $expectedTitle; got $($summary.windowTitle)"}
+  }
+  if($exit -eq 0){$summary.ui='11/11 actual WebView2 pages rendered'}else{$summary.ui="actual application UI test failed (exit $exit)"}
+ } finally {if(-not $app.HasExited){try{$app.Kill($true)}catch{}}}
+ Save-QA
+} finally {Save-QA;Get-Content (Join-Path $qa 'release-result.json') -Raw}
+if($summary.profiles.Count -ne 24 -or @($summary.profiles|Where-Object result -ne 'pass').Count -gt 0 -or $summary.ui -notlike '11/11*' -or $summary.driver -notlike 'safe open/close passed*'){exit 1}

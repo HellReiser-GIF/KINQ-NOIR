@@ -1,3 +1,4 @@
+import { KinqUpdate } from './KinqUpdate';
 import { ArrowDownToLine, FlaskConical, FolderOpen, RotateCw, Send, Shield, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -288,12 +289,12 @@ export function Components() {
   const ctx = useWorkspace();
   const { state, dispatch } = ctx;
   return <div className="page components-page">
-    <PageHeader title="Компоненты" description="Версии, установка и обслуживание компонентов ZapretManager.">
+    <PageHeader title="Компоненты" description="Версии, обновления KINQ NOIR и обслуживание сетевых компонентов.">
       <Button icon={RotateCw} busy={state.operation === 'Проверка обновлений'} disabled={!!state.operation}
-        onClick={() => dispatch({ operation: 'checkUpdates', payload: {} })}>Проверить обновления</Button>
+        onClick={() => dispatch({ operation: 'checkUpdates', payload: {} })}>Проверить компоненты</Button>
     </PageHeader>
     <section className="component-list" aria-label="Компоненты">
-      <ZapretEntry ctx={ctx} /><OtherEntry ctx={ctx} id="telegram" /><article className="kinq-build-card"><div className="kinq-mark"><Zap size={24}/></div><div><h2>KINQ NOIR · 1.1</h2><p>Персональная сборка. Обновления движка и Telegram доступны выше. Интерфейс обновляется отдельной сборкой.</p></div></article>
+      <KinqUpdate /><ZapretEntry ctx={ctx} /><OtherEntry ctx={ctx} id="telegram" />
     </section>
     {ctx.preview && <details className="catalog-demo">
       <summary><FlaskConical size={14} aria-hidden />Сценарии релизов Preview</summary>
