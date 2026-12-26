@@ -10,15 +10,15 @@
 
 | Платформа | Версия | Загрузка |
 | :--- | :--- | :--- |
-| **Windows 10 / 11, x64** | 1.2.1 | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.2.1/KINQ-NOIR-Windows-1.2.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.2.1) |
+| **Windows 10 / 11, x64** | 1.3.1 | [**Скачать ZIP**](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.3.1/KINQ-NOIR-Windows-1.3.1-PUBLIC.zip) · [Релиз](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.3.1) |
 | **Android 12+** | 1.3.1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.1/KINQ-NOIR-Mobile-1.3.1.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile) |
 | **Android TV 12+** | 1.3.1 | [**Скачать APK**](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile/releases/download/v1.3.1/KINQ-NOIR-Mobile-1.3.1.apk) · [Подробнее](https://github.com/HellReiser-GIF/KINQ-NOIR-Mobile#android-tv) |
 
-> Номера версий Windows и Android / Android TV ведутся отдельно. Указаны стабильные релизы; для телефона и телевизора используется один универсальный APK. Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
+> Стабильный номер выпуска Windows, Android и Android TV синхронизирован. Указаны стабильные релизы; для телефона и телевизора используется один универсальный APK. Эффективность зависит от устройства, сети и провайдера; универсальное подключение не гарантируется.
 
-> Примечание по Windows 1.1.0 RC1: в ранее опубликованном ZIP метаданные `ZapretManager.exe` могут показывать `2.0.0.0` (FileVersion / ProductVersion). Это старое значение поля версии, а не новый выпуск KINQ NOIR. Ориентируйтесь на тег релиза и контрольную сумму ZIP. В Windows 1.2.1 номер в интерфейсе, FileVersion и ProductVersion согласован; старый архив 1.1.0 RC1 и его SHA-256 не изменены.
+> Примечание по Windows 1.1.0 RC1: в ранее опубликованном ZIP метаданные `ZapretManager.exe` могут показывать `2.0.0.0` (FileVersion / ProductVersion). Это старое значение поля версии, а не новый выпуск KINQ NOIR. Ориентируйтесь на тег релиза и контрольную сумму ZIP. В Windows 1.3.1 номер в интерфейсе, FileVersion и ProductVersion согласован; старый архив 1.1.0 RC1 и его SHA-256 не изменены.
 
-## Windows: возможности версии 1.2.1
+## Windows: возможности версии 1.3.1
 
 | Функция | Что она делает |
 | :--- | :--- |
