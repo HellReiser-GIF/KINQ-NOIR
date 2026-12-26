@@ -8,7 +8,7 @@ Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download
 if((Get-FileHash $priorZip).Hash.ToLowerInvariant() -ne 'f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'){throw 'Previous package hash mismatch'}
 Expand-Archive $priorZip (Join-Path $root 'extract')
 $old=Join-Path $root 'extract/KINQ-NOIR-Windows-1.1-PUBLIC'
-$folder=Join-Path $root 'KINQ-NOIR-Windows-1.2-PUBLIC'
+$folder=Join-Path $root 'KINQ-NOIR-Windows-1.2.1-PUBLIC'
 Move-Item $old $folder
 $pub=Join-Path $root 'publish'
 dotnet publish ZapretManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
@@ -18,7 +18,7 @@ foreach($name in 'LICENSE','THIRD-PARTY-NOTICES.md','SOURCE-NOTICES.txt','PROFIL
 Copy-Item 'docs' (Join-Path $folder 'docs') -Recurse -Force
 $start=Join-Path $folder '00-НАЧАТЬ-ЗДЕСЬ.txt'
 @'
-KINQ NOIR 1.2 — Windows 10/11 x64
+KINQ NOIR 1.2.1 — Windows 10/11 x64
 
 1. Распакуйте весь архив в постоянную папку, запустите ZapretManager.exe.
 2. В «Компоненты» укажите распакованную папку, если ядро не обнаружено. Включение сетевого профиля требует соответствующего разрешения Windows.
@@ -31,7 +31,7 @@ KINQ NOIR 1.2 — Windows 10/11 x64
 $manifest=Join-Path $folder 'SHA256SUMS.txt'
 Remove-Item $manifest -Force
 Get-ChildItem $folder -Recurse -File | Sort-Object FullName | ForEach-Object {"$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath($folder,$_.FullName).Replace([char]92,[char]47))"} | Set-Content -Encoding utf8 $manifest
-$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.2-PUBLIC.zip'
+$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.2.1-PUBLIC.zip'
 Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
 $sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
 "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')

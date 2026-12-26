@@ -32,11 +32,19 @@ try{
  }
  const brand=await evaluate(`(() => ({image:[...document.querySelectorAll('.kinq-owner img')].map(img=>({loaded:img.complete && img.naturalWidth>0,alt:img.alt})),svg:!!document.querySelector('.kinq-owner svg[role="img"]'),privateBadge:document.querySelector('.kinq-private')?.innerText}))()`);
  if((!brand.svg && (!brand.image.length || !brand.image.every(x=>x.loaded))) || /PRIVATE EDITION/i.test(brand.privateBadge||'')) throw new Error('Public branding logo/label check failed: '+JSON.stringify(brand));
- // In the candidate, the real official release published on GitHub is still old. No install or download should occur.
+ // The first-party static catalog may not yet be deployed on main for QA builds.
+ // Verify the real button terminates, differentiating checked/no-update from unavailable.
  const clicked=await evaluate(`(() => {const button=document.querySelector('[data-testid="kinq-check-updates"]'); if(!button || button.disabled)return false;button.click();return true})()`);
  if(!clicked)throw new Error('Update check button unavailable in Settings');
- let updateStatus='';for(let i=0;i<60;i++){updateStatus=await evaluate(`document.querySelector('[data-testid="kinq-update-status"]')?.innerText||''`);if(updateStatus.includes('Установлена актуальная версия'))break;await sleep(1000)}
- if(!updateStatus.includes('Установлена актуальная версия'))throw new Error('Actual official no-update check did not succeed: '+updateStatus);
+ let updateStatus='',updateOutcome='';
+ for(let i=0;i<60;i++){
+  const state=await evaluate(`(() => ({status:document.querySelector('[data-testid="kinq-update-status"]')?.innerText||'',error:document.querySelector('[data-testid="kinq-update-error"]')?.innerText||'',disabled:document.querySelector('[data-testid="kinq-check-updates"]')?.disabled}))()`);
+  if(!state.disabled && state.error){updateStatus=state.error;updateOutcome='unavailable';break;}
+  if(!state.disabled && state.status.includes('Установлена актуальная версия')){updateStatus=state.status;updateOutcome='checked-no-update';break;}
+  await sleep(1000);
+ }
+ if(!updateOutcome)throw new Error('Update check did not reach a truthful terminal state: '+updateStatus);
+ if(updateOutcome==='unavailable')console.warn('Live catalog not confirmed: '+updateStatus+'; do not mark stable until owner publishes catalog and live check passes.');
  const shot=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-update-check.png'),Buffer.from(shot.data,'base64'));
  // Soak: exercise real app navigation repeatedly for 10 minutes, watching for JS exceptions or blank pages.
  const duration=600000,start=Date.now();let cycles=0,navigations=0;
@@ -51,7 +59,7 @@ try{
   cycles++;await sleep(2000);
  }
  const soak={seconds:Math.round((Date.now()-start)/1000),cycles,navigations,exceptions:exceptions.length};console.log('10-minute navigation soak',JSON.stringify(soak));
- await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,soak,exceptions},null,2));
+ await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions},null,2));
  console.log('Actual WebView2 application pages rendered:',results.length,'of',expected.length,'exceptions:',exceptions.length);
  if(exceptions.length)throw new Error('WebView2 runtime reported uncaught exceptions');
 } finally { ws.close(); }

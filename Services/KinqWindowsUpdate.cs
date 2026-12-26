@@ -13,7 +13,8 @@ namespace ZapretManager.Services;
 internal sealed class KinqWindowsUpdate
 {
     internal const string Repository = "HellReiser-GIF/KINQ-NOIR";
-    internal const string CurrentVersion = "1.2.0";
+    internal const string CurrentVersion = "1.2.1";
+    internal const string StableCatalogUrl = "https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json";
     internal const long MaxArchive = 256L * 1024 * 1024;
     internal const long MaxExpanded = 768L * 1024 * 1024;
     private static readonly Regex TagPattern = new(@"\Awindows-v(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})(?:-rc\.([1-9]\d{0,3}))?\z", RegexOptions.CultureInvariant);
@@ -91,6 +92,58 @@ internal sealed class KinqWindowsUpdate
             .Select(g => g.Single()).OrderByDescending(c => ParseTag(c.Tag)!.Value).FirstOrDefault();
     }
 
+    // The owner-published static catalog contains only public stable releases. A malformed
+    // catalog is an error, never a successful "up to date" result.
+    internal static Candidate? SelectStableCatalog(string json, string currentVersion)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() > 1)
+            throw new InvalidDataException("Invalid KINQ NOIR stable release catalog.");
+        var tags = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var release in doc.RootElement.EnumerateArray())
+        {
+            var tag = release.GetProperty("tag_name").GetString() ?? "";
+            var version = ParseTag(tag);
+            if (version is null || version.Value.Rc != int.MaxValue || !tags.Add(tag) ||
+                release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean() ||
+                release.GetProperty("published_at").ValueKind != JsonValueKind.String ||
+                !release.GetProperty("published_at").TryGetDateTimeOffset(out _))
+                throw new InvalidDataException("Invalid KINQ NOIR stable release metadata.");
+            var longName = $"KINQ-NOIR-Windows-{version.Value.Major}.{version.Value.Minor}.{version.Value.Patch}-PUBLIC.zip";
+            var shortName = $"KINQ-NOIR-Windows-{version.Value.Major}.{version.Value.Minor}-PUBLIC.zip";
+            var assets = release.GetProperty("assets").EnumerateArray().ToArray();
+            var archives = assets.Where(a => a.GetProperty("name").GetString() == longName ||
+                (version.Value.Patch == 0 && a.GetProperty("name").GetString() == shortName)).ToArray();
+            var checksums = assets.Where(a => a.GetProperty("name").GetString() == "SHA256SUMS.txt").ToArray();
+            if (archives.Length != 1 || checksums.Length != 1 || assets.Length != 2)
+                throw new InvalidDataException("Missing or ambiguous KINQ NOIR release assets.");
+            foreach (var asset in assets)
+            {
+                var name = asset.GetProperty("name").GetString()!;
+                var size = asset.GetProperty("size").GetInt64();
+                var digest = asset.GetProperty("digest").GetString();
+                var maximum = name == "SHA256SUMS.txt" ? 65536 : MaxArchive;
+                if (size < 1 || size > maximum || asset.GetProperty("state").GetString() != "uploaded" ||
+                    digest is null || !digest.StartsWith("sha256:", StringComparison.Ordinal) || !HashPattern.IsMatch(digest[7..]) ||
+                    !Uri.TryCreate(asset.GetProperty("browser_download_url").GetString(), UriKind.Absolute, out var url) ||
+                    !IsCanonicalDownload(url, tag, name))
+                    throw new InvalidDataException("Invalid KINQ NOIR stable release asset metadata.");
+            }
+        }
+        return SelectCandidate(json, currentVersion);
+    }
+
+    // Static owner-published metadata is independent of the public GitHub REST API quota.
+    // Use this exact URL directly; do not follow redirects or expand the asset host allowlist.
+    private static async Task<string> ReadStableCatalogAsync(CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(StableCatalogUrl));
+        request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.2.1");
+        request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        return await ReadBoundedTextAsync(response, 4 * 1024 * 1024, token).ConfigureAwait(false);
+    }
     internal static string ParseChecksum(string sums, string file)
     {
         var matches = new List<string>();
@@ -116,7 +169,7 @@ internal sealed class KinqWindowsUpdate
         {
             if (!AllowedUri(uri)) throw new InvalidDataException("Получен небезопасный адрес загрузки обновления.");
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.2");
+            request.Headers.UserAgent.ParseAdd("KINQ-NOIR-Windows-Updater/1.2.1");
             if (uri.Host == "api.github.com")
             {
                 request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -140,6 +193,11 @@ internal sealed class KinqWindowsUpdate
     private static async Task<string> ReadTextAsync(Uri uri, int maximum, CancellationToken token)
     {
         using var response = await GetAsync(uri, token).ConfigureAwait(false);
+        return await ReadBoundedTextAsync(response, maximum, token).ConfigureAwait(false);
+    }
+
+    private static async Task<string> ReadBoundedTextAsync(HttpResponseMessage response, int maximum, CancellationToken token)
+    {
         if (response.Content.Headers.ContentLength > maximum) throw new InvalidDataException("Ответ GitHub слишком большой.");
         await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var output = new MemoryStream();
@@ -157,8 +215,16 @@ internal sealed class KinqWindowsUpdate
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(35));
-        var json = await ReadTextAsync(new Uri($"https://api.github.com/repos/{Repository}/releases?per_page=100"), 4 * 1024 * 1024, timeout.Token);
-        return SelectCandidate(json, CurrentVersion);
+        try
+        {
+            var json = await ReadStableCatalogAsync(timeout.Token).ConfigureAwait(false);
+            return SelectStableCatalog(json, CurrentVersion);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            throw new InvalidDataException("Не удалось получить или проверить каталог обновлений KINQ NOIR. Повторите попытку позже.", ex);
+        }
     }
 
     internal static async Task<Staged> DownloadAsync(Candidate candidate, string stageRoot, Action<long,long> progress, CancellationToken token)

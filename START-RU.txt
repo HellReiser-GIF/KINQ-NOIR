@@ -1,4 +1,4 @@
-KINQ NOIR Windows — ядро приложения 1.2.0
+KINQ NOIR Windows — ядро приложения 1.2.1
 
 Скачайте и полностью распакуйте портативный ZIP из официальных релизов:
 https://github.com/HellReiser-GIF/KINQ-NOIR/releases

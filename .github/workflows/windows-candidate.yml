@@ -1,4 +1,4 @@
-name: Windows 1.2 candidate build and QA
+name: Windows 1.2.1 candidate build and QA
 on:
   push:
     branches: [qa/windows-1.2-rc]
@@ -23,6 +23,9 @@ jobs:
           npm ci --no-audit --no-fund
           npm run check
           npm test
+      - name: Static catalog generator fixtures
+        shell: pwsh
+        run: ./qa/windows-catalog-generator-tests.ps1
       - name: Native Windows tests
         run: dotnet test Tests/ZapretManager.Tests.csproj -c Release --logger "trx;LogFileName=windows-tests.trx" --results-directory qa-results
       - name: Upload source test results

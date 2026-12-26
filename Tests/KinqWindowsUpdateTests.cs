@@ -51,6 +51,43 @@ public sealed class KinqWindowsUpdateTests : IDisposable
         Assert.Null(KinqWindowsUpdate.SelectCandidate(releases, "1.2.0"));
     }
 
+    private static string StableCatalog(string tag = "windows-v1.3.0", string? url = null, string? digest = null,
+        bool draft = false, bool pre = false, bool duplicate = false, string? published = "2026-12-26T00:00:00Z")
+    {
+        var name = "KINQ-NOIR-Windows-" + tag["windows-v".Length..].Split('-')[0] + "-PUBLIC.zip";
+        object Asset(string n, long size, string? sha, string? download = null) => new {
+            name = n, size, state = "uploaded", digest = sha ?? "sha256:" + Hash,
+            browser_download_url = download ?? $"https://github.com/{KinqWindowsUpdate.Repository}/releases/download/{tag}/{n}"
+        };
+        var release = new { tag_name = tag, draft, prerelease = pre, published_at = published,
+            assets = new[] { Asset(name, 100, digest, url), Asset("SHA256SUMS.txt", 100, null) } };
+        return JsonSerializer.Serialize(duplicate ? new[] { release, release } : new[] { release });
+    }
+
+    [Fact]
+    public void StaticCatalogDistinguishesVerifiedEmptyAndUpToDateFromAvailable()
+    {
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.2.1"));
+        Assert.Equal("1.2.1", KinqWindowsUpdate.CurrentVersion);
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.2.0"), "1.2.1"));
+        Assert.Equal("1.3.0", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.2.0")?.Version);
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.3.0"));
+        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(), "1.4.0"));
+        Assert.Equal("https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json", KinqWindowsUpdate.StableCatalogUrl);
+    }
+
+    [Fact]
+    public void StaticCatalogErrorsNeverMasqueradeAsUpToDate()
+    {
+        Assert.ThrowsAny<JsonException>(() => KinqWindowsUpdate.SelectStableCatalog("not json", "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog("{}", "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog(StableCatalog(url: "https://evil.example/upgrade.zip"), "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog(StableCatalog(digest: "sha256:123"), "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog(StableCatalog(draft: true), "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog(StableCatalog(pre: true), "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog(StableCatalog(duplicate: true), "1.2.0"));
+        Assert.Throws<InvalidDataException>(() => KinqWindowsUpdate.SelectStableCatalog(StableCatalog(published: null), "1.2.0"));
+    }
     [Theory]
     [InlineData("windows-v1.02.0")]
     [InlineData("windows-v1.2.0-beta.1")]

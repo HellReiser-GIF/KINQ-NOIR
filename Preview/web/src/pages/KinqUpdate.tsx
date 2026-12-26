@@ -9,7 +9,7 @@ type UpdateResult = {
 
 export function KinqUpdate() {
   const ctx = useWorkspace();
-  const version = ctx.state.components.manager.installed || '1.2.0';
+  const version = ctx.state.components.manager.installed || '1.2.1';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function KinqUpdate() {
         ? <p>Версия {result.version} загружена · SHA-256 проверен</p>
         : <p>Установлена актуальная версия KINQ NOIR.</p>)}
     </div>
-    {error && <Callout tone="error"><strong>Ошибка обновления</strong><p>{error}</p></Callout>}
+    {error && <div role="alert" data-testid="kinq-update-error"><Callout tone="error"><strong>Ошибка обновления</strong><p>{error}</p></Callout></div>}
     {!busy && result?.available && <div className="actions">
       <Button icon={Download} disabled={!!ctx.state.operation}
         onClick={() => ctx.dialog({title:'Установить загруженное обновление?',
