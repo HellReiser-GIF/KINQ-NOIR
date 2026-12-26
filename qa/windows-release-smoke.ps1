@@ -61,6 +61,11 @@ try {
  $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
  try {
   node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-webview.mjs');$exit=$LASTEXITCODE
+  if($env:QA_LOCAL_ZIP){
+   $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
+   $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
+   if($summary.windowTitle -ne $expectedTitle){throw "Window title mismatch: expected $expectedTitle; got $($summary.windowTitle)"}
+  }
   if($exit -eq 0){$summary.ui='11/11 actual WebView2 pages rendered'}else{$summary.ui="actual application UI test failed (exit $exit)"}
  } finally {if(-not $app.HasExited){try{$app.Kill($true)}catch{}}}
  Save-QA

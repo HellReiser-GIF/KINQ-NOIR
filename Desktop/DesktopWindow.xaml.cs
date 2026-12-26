@@ -86,6 +86,7 @@ public partial class DesktopWindow : Window
     internal DesktopWindow(string? isolatedDirectory, UpdateAckContext? updateAck = null, bool renewKinqStartup = false)
     {
         InitializeComponent();
+        Title = $"KINQ ZAPRET / NOIR {DesktopSession.GetManagerDisplayVersion()}";
         _updateAck = updateAck;
         _browserData = Path.Combine(isolatedDirectory ?? AppDataPaths.GetRoot(), "WebView2");
         _session = new DesktopSession(isolatedDirectory is null ? new AppSettingsService() : new AppSettingsService(isolatedDirectory),
@@ -1037,7 +1038,7 @@ public partial class DesktopWindow : Window
 
     internal void SwitchToClassicInterface()
     {
-        ShowBrowserError("NOIR 1.1 требует WebView2: классический интерфейс отключён, чтобы сохранить игровую защиту.", true);
+        ShowBrowserError($"NOIR {DesktopSession.GetManagerDisplayVersion()} требует WebView2: классический интерфейс отключён, чтобы сохранить игровую защиту.", true);
     }
 
     private async void RetryBrowser(object sender, RoutedEventArgs args)
