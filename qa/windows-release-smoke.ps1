@@ -9,8 +9,10 @@ function Save-QA { $summary | ConvertTo-Json -Depth 9 | Set-Content -Encoding ut
 function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,[int]$seconds=20){
  $stdout=Join-Path $qa "$log.out.txt";$stderr=Join-Path $qa "$log.err.txt"
  $proc=Start-Process -FilePath $exe -ArgumentList $arg -WorkingDirectory $working -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
- if(-not $proc.WaitForExit($seconds*1000)){try{$proc.Kill($true)}catch{};return -999}
- return $proc.ExitCode
+ try {
+   if(-not $proc.WaitForExit($seconds*1000)){try{$proc.Kill($true);$null=$proc.WaitForExit(5000)}catch{};return -999}
+   return $proc.ExitCode
+ } finally { $proc.Dispose() }
 }
 try {
  $zip=Join-Path $root 'release.zip'
@@ -44,9 +46,28 @@ try {
   $arg=$m.Groups[1].Value -replace '\^\s*\r?\n',' ' -replace '[\r\n]+',' '
   $arg=$arg.Replace('%BIN%',"$bin\").Replace('%LUA%',"$install\lua\").Replace('%LISTS%',"$install\lists\").Replace('%GameFilterTCP%','12').Replace('%GameFilterUDP%','12').Replace('%GameFilter%','12').Replace('%YoutubeWSOptions%','').Replace('%YoutubeWSProfile%','')
   if($arg -match '%[A-Za-z0-9_]+%'){$summary.profiles+=@{name=$profile.Name;result='unexpanded-variable'};continue}
-  $i=$summary.profiles.Count+1;$code=Invoke-Bounded $engine ('--dry-run '+$arg.Trim()) $bin "profile-$i" 20
-  $summary.profiles+=@{name=$profile.Name;exitCode=$code;result=if($code -eq 0){'pass'}else{'fail'}}
-  Write-Host "$($profile.Name): dry-run exit $code"
+  $i=$summary.profiles.Count+1
+  $attempts=@()
+  # Windows status 0xC0000142 (signed -1073741502) with completely empty process
+  # output means the executable never reached CLI validation. Two independent CI
+  # runs hit this before main() on different stock/generated profiles. Preserve
+  # every attempt, pause for process teardown, and retry this exact OS launch
+  # status only. A genuine engine error or timeout is never retried or accepted.
+  for($attempt=1;$attempt -le 3;$attempt++){
+    $label=if($attempt -eq 1){"profile-$i"}else{"profile-$i-retry-$attempt"}
+    $code=Invoke-Bounded $engine ('--dry-run '+$arg.Trim()) $bin $label 20
+    $stdoutBytes=(Get-Item -LiteralPath (Join-Path $qa "$label.out.txt")).Length
+    $stderrBytes=(Get-Item -LiteralPath (Join-Path $qa "$label.err.txt")).Length
+    $retryable=($code -eq -1073741502 -and $stdoutBytes -eq 0 -and $stderrBytes -eq 0)
+    $attempts+=@{attempt=$attempt;exitCode=$code;stdoutBytes=$stdoutBytes;stderrBytes=$stderrBytes;retryableOsLaunch=$retryable}
+    if($code -eq 0 -or -not $retryable -or $attempt -eq 3){break}
+    Write-Host "$($profile.Name): OS process initialization failed (0xC0000142, no output), retry $attempt after teardown"
+    Start-Sleep -Milliseconds 1000
+  }
+  $summary.profiles+=@{name=$profile.Name;exitCode=$code;attempts=$attempts;result=if($code -eq 0){'pass'}else{'fail'}}
+  Write-Host "$($profile.Name): dry-run exit $code (attempts=$($attempts.Count))"
+  # Do not spin up 72 Cygwin-hosted processes back-to-back at sub-100ms cadence.
+  Start-Sleep -Milliseconds 250
  }
  # Safe open/close of actual bundled WinDivert driver. The false filter matches zero packets; no traffic is captured or changed.
  try {
