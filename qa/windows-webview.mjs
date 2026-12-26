@@ -29,6 +29,20 @@ try{
   results.push({name,active:info.active,mainTextLength:info.main.length});
   {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
+  if(name==='Компоненты'){
+   const catalog=await evaluate(`(() => {const section=[...document.querySelectorAll('article')].find(x=>x.querySelector('h2')?.innerText==='Каталог стратегий');return section ? {button:[...section.querySelectorAll('button')].some(b=>b.innerText==='Проверить каталог'),text:section.innerText}:null})()`);
+   if(!catalog?.button || !catalog.text.includes('доверенным ключом'))throw new Error('Signed strategy catalogue control missing');
+   results.at(-1).strategyCatalogControls=true;
+  }
+  if(name==='Контроль и откат'){
+   const diagnostics=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return section ? {buttons:[...section.querySelectorAll('button')].map(b=>b.innerText),text:section.innerText}:null})()`);
+   if(!diagnostics || !diagnostics.buttons.some(s=>s.includes('Проверить YouTube')) ||
+      !diagnostics.buttons.some(s=>s.includes('Проверить Discord')) ||
+      !diagnostics.text.includes('буферизация — не проверено') || !diagnostics.text.includes('голос (UDP)'))
+      throw new Error('Separate service diagnostics controls or explicit limitations missing');
+   results.at(-1).serviceDiagnosticsControls=true;
+   // Do not trigger provider traffic or change the isolated fixture.
+  }
  }
  // Verify the real UI displays both separate service selectors and all migrated profiles.
  // Deliberately do not start a connectivity probe or write via the isolated manager.

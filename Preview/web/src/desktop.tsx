@@ -76,10 +76,11 @@ const adapter: WorkspaceAdapter = {
       listeners.forEach(listener => listener());
     });
   },
-  invoke: async <T = unknown>(operation: BackendRequest) => {
+  invoke: async <T = unknown>(operation: BackendRequest, signal?: AbortSignal) => {
     try {
-      return await request(operation) as T;
+      return await request(operation, signal) as T;
     } catch (error) {
+      if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : 'Операцию не удалось выполнить.';
       if (snapshot) {
         snapshot = { ...snapshot, notice: { text: message, tone: 'error', serial: ++sequence } };

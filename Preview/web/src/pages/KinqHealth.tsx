@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { BackendRequest } from '../contract';
 import { Button, Callout, PageHeader, Status } from '../ui/primitives';
 import { confirm, useWorkspace } from '../workspace';
+import { ServiceDiagnostics } from './ServiceDiagnostics';
 import './kinq-health.css';
 
 type HealthResult = { domain: string; status: string; httpStatus?: number | null; elapsedMs?: number | null; detail: string; responded?: boolean };
@@ -64,6 +65,7 @@ export function KinqHealth() {
     <PageHeader title="Доступность и откат" description="Проверяйте доступ к выбранным сайтам и сохраняйте рабочие профили перед переключением." />
     {ctx.preview && <Callout tone="warn">Демонстрационный режим: сетевые запросы и переключение профилей здесь отключены.</Callout>}
     {error && <Callout tone="error"><strong>{error}</strong></Callout>}
+    <ServiceDiagnostics />
     <section className="kinq-health-card">
       <div className="kinq-health-head"><div className="kinq-health-icon"><Globe2 size={22} /></div><div><h2>Проверка HTTPS-доступности</h2><p>До 8 публичных доменов, по одному в строке. Только ручная проверка заголовков HTTPS с проверкой сертификата. Без авторизации, редиректов и фонового мониторинга.</p></div></div>
       <textarea className="kinq-health-input" aria-label="Домены для проверки" rows={4} maxLength={2400} value={domains} onChange={event => setDomains(event.target.value)} placeholder="example.com" />

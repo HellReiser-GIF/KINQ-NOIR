@@ -75,6 +75,15 @@ internal sealed partial class DesktopSession
         return GetKinqHealth();
     }
 
+    private sealed record KinqServiceDiagnosticsRequest(string Service);
+
+    private async Task<object> CheckKinqServiceAsync(KinqServiceDiagnosticsRequest request, CancellationToken token)
+    {
+        EnsureLiveOperation();
+        using var gameGuard = BeginKinqProbeGameGuard(token);
+        return await KinqServiceDiagnostics.CheckAsync(request.Service, gameGuard.Token);
+    }
+
     private ZapretStateSnapshot CaptureKinqRunningState()
     {
         var installation = RequireInstallation();

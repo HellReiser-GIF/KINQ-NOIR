@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -77,8 +79,12 @@ internal static class KinqHealthProbe
         }));
     }
 
-    private static async Task<KinqHealthResult> CheckOneAsync(string domain, CancellationToken token)
+    internal static async Task<KinqHealthResult> CheckOneAsync(string domain, CancellationToken token, string path = "/", bool webSocket = false)
     {
+        domain = NormalizeDomain(domain);
+        if (!path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) ||
+            path.Contains('\\') || path.Contains('#') || path.Any(char.IsControl))
+            throw new ArgumentException("Недопустимый путь HTTPS-проверки.");
         var stopwatch = Stopwatch.StartNew();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(7));
@@ -123,9 +129,30 @@ internal static class KinqHealthProbe
                 }
             };
             using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-            using var request = new HttpRequestMessage(HttpMethod.Head, new Uri($"https://{domain}/"));
+            using var request = new HttpRequestMessage(webSocket ? HttpMethod.Get : HttpMethod.Head, new Uri($"https://{domain}{path}"));
+            string? expectedAccept = null;
+            if (webSocket)
+            {
+                // One unauthenticated upgrade handshake, then dispose. No IDENTIFY, messages,
+                // heartbeat, account/session token or application frames are sent/read.
+                request.Version = HttpVersion.Version11;
+                request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
+                var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+                request.Headers.TryAddWithoutValidation("Connection", "Upgrade");
+                request.Headers.TryAddWithoutValidation("Upgrade", "websocket");
+                request.Headers.TryAddWithoutValidation("Sec-WebSocket-Version", "13");
+                request.Headers.TryAddWithoutValidation("Sec-WebSocket-Key", nonce);
+                expectedAccept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(nonce + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            }
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             var code = (int)response.StatusCode;
+            if (webSocket)
+            {
+                var accepted = IsWebSocketUpgrade(response, expectedAccept!);
+                return new(domain, accepted ? "ws-ok" : "ws-rejected", code, stopwatch.ElapsedMilliseconds,
+                    accepted ? "WebSocket Upgrade 101 подтверждён; сессия чата не открывалась"
+                        : "TLS/HTTP ответ получен, но WebSocket Upgrade не подтверждён");
+            }
             return new(domain, code >= 200 && code < 400 ? "ok" : "http-error", code, stopwatch.ElapsedMilliseconds,
                 code >= 200 && code < 400 ? "Получен HTTPS-ответ" : "Сервер ответил; HTTP-код неуспешный");
         }
@@ -144,6 +171,13 @@ internal static class KinqHealthProbe
         catch (SocketException)
         { token.ThrowIfCancellationRequested(); return new(domain, "network-error", null, stopwatch.ElapsedMilliseconds, "Ошибка сетевого соединения"); }
     }
+
+    internal static bool IsWebSocketUpgrade(HttpResponseMessage response, string expectedAccept) =>
+        (int)response.StatusCode == 101 &&
+        response.Headers.TryGetValues("Sec-WebSocket-Accept", out var accepts) &&
+        accepts.Count() == 1 && string.Equals(accepts.Single().Trim(), expectedAccept, StringComparison.Ordinal) &&
+        response.Headers.Upgrade.Any(x => string.Equals(x.Name, "websocket", StringComparison.OrdinalIgnoreCase)) &&
+        response.Headers.Connection.Any(x => string.Equals(x, "Upgrade", StringComparison.OrdinalIgnoreCase));
 
     internal static bool ControlsFailed(IEnumerable<string> baselineResponding, IEnumerable<KinqHealthResult> after)
     {
