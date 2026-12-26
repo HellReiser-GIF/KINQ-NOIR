@@ -213,6 +213,7 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             }
         }
 
+        EnsureDefaultKinqCompatibilityPack();
         ResetSelection();
         RefreshFakes();
         LoadPersistedProbeHistory();
@@ -978,6 +979,8 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             _installation = _discovery.TryLoad(result.ActiveRootPath)
                 ?? throw new InvalidOperationException("Папка после операции не прошла проверку.");
 
+            EnsureDefaultKinqCompatibilityPack();
+
             // Preserve hidden profile selections by filename across updates/rollbacks.
             _settings.HiddenConfigPaths = _installation.Profiles
                 .Where(profile => previousHiddenNames.Contains(profile.FileName))
@@ -1025,6 +1028,7 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
                 _flowsealRecoveryError = null;
                 _flowsealRecoveryDetails = null;
             }
+            EnsureDefaultKinqCompatibilityPack();
             ResetSelection();
         }
 

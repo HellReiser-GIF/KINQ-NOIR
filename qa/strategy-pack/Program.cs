@@ -4,7 +4,7 @@ using ZapretManager.Services;
 
 // Offline packaging fixture only. This executable neither launches the engine nor touches
 // the network. The package script invokes it solely for the freshly extracted QA bundle.
-if (args.Length != 2 || args[0] is not ("generate" or "verify")) throw new ArgumentException("Expected generate|verify and the fixture directory.");
+if (args.Length != 2 || args[0] is not ("generate" or "verify" or "migrate")) throw new ArgumentException("Expected generate|verify|migrate and the fixture directory.");
 var root = Path.GetFullPath(args[1]);
 const string catalogStart = "KINQ NOIR verified domain compatibility pack:";
 ZapretInstallation Load() => new()
@@ -29,9 +29,9 @@ var pack = KinqSplitProfileBuilder.BuildPack(stock, KinqSplitProfileBuilder.Defa
 if (pack.Skipped.Count > 0) throw new InvalidDataException("Pinned profiles could not be reduced: " + string.Join(", ", pack.Skipped));
 if (pack.Profiles.Count != 48 || pack.EquivalentVariants != 0)
     throw new InvalidDataException("Unexpected unique compatibility pack size");
-if (args[0] == "generate")
+if (args[0] is "generate" or "migrate")
 {
-    KinqSplitProfileBuilder.InstallPack(installation, pack);
+    KinqSplitProfileBuilder.InstallDefaultPack(installation);
     installation = Load();
 }
 var generated = installation.Profiles.Where(p => KinqSplitProfileBuilder.IsGenerated(p.FileName)).ToArray();
@@ -52,6 +52,6 @@ var catalog = catalogStart + Environment.NewLine +
     $"{stock.Length} original, {pack.Profiles.Count} unique additional ({pack.Profiles.Count - tcp} TCP+QUIC, {tcp} TCP), {pack.EquivalentVariants} equivalent commands omitted." + Environment.NewLine +
     string.Join(Environment.NewLine, generated.Select(p => p.FileName + "  " + KinqSplitProfileBuilder.Describe(p)).OrderBy(x => x, StringComparer.Ordinal)) + Environment.NewLine;
 if (args[0] == "generate") File.WriteAllText(Path.Combine(root, "COMPATIBILITY-CATALOG.txt"), catalog, new UTF8Encoding(false));
-else if (File.ReadAllText(Path.Combine(root, "COMPATIBILITY-CATALOG.txt")).Replace("\r\n","\n") != catalog.Replace("\r\n","\n"))
+else if (args[0] == "verify" && File.ReadAllText(Path.Combine(root, "COMPATIBILITY-CATALOG.txt")).Replace("\r\n","\n") != catalog.Replace("\r\n","\n"))
     throw new InvalidDataException("Compatibility catalog metadata differs");
 Console.WriteLine($"{stock.Length} original + {pack.Profiles.Count} unique additional profiles; equivalent={pack.EquivalentVariants}; TCP={tcp}; total={stock.Length + pack.Profiles.Count}");

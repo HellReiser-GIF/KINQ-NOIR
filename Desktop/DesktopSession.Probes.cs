@@ -7,11 +7,13 @@ namespace ZapretManager.Desktop;
 
 internal sealed partial class DesktopSession
 {
+    internal const string YouTubeTargetGroupText = "www.youtube.com, https://www.youtube.com/watch?v=jNQXAC9IVRw, youtu.be, i.ytimg.com, redirector.googlevideo.com";
+    internal const string DiscordTargetGroupText = "discord.com, gateway.discord.gg, cdn.discordapp.com, updates.discord.com";
     private static readonly (string Id, string Name, string TargetsText)[] BuiltInTargetGroups =
     [
         ("all", "Все домены", ""),
-        ("youtube", "YouTube", "www.youtube.com, https://www.youtube.com/watch?v=jNQXAC9IVRw, youtu.be, i.ytimg.com, redirector.googlevideo.com"),
-        ("discord", "Discord", "discord.com, gateway.discord.gg, cdn.discordapp.com, updates.discord.com"),
+        ("youtube", "YouTube", YouTubeTargetGroupText),
+        ("discord", "Discord", DiscordTargetGroupText),
         ("cloudflare", "Cloudflare", "cloudflare.com, cdnjs.cloudflare.com, PING:1.1.1.1"),
         ("google", "Google", "google.com, gstatic.com"),
         ("twitch", "Twitch", "twitch.tv, www.twitch.tv, static-cdn.jtvnw.net")
@@ -367,6 +369,7 @@ internal sealed partial class DesktopSession
                 Log($"Автоматический режим установил Zapret {_installation.Version} в {_installation.RootPath}.");
             }
 
+            EnsureDefaultKinqCompatibilityPack();
             _settings.LastInstallationPath = _installation.RootPath;
             ResetSelection();
             RefreshFakes();

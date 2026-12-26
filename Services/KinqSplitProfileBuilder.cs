@@ -174,6 +174,19 @@ internal static class KinqSplitProfileBuilder
         return new KinqSplitPack(candidates, skipped, equivalent);
     }
 
+    // Used by both the live manager's additive upgrade and the independent packaging test.
+    // Requires all official stock BATs and runtime hashes; never overwrites existing files.
+    internal static KinqSplitPack InstallDefaultPack(ZapretInstallation installation)
+    {
+        VerifyEngine(installation);
+        if (installation.Profiles.Count(p => KinqSplitVerifiedRelease.Profiles.ContainsKey(p.FileName)) != KinqSplitVerifiedRelease.Profiles.Count)
+            throw new InvalidOperationException("Для штатного набора нужны все исходные стратегии Flowseal 2.0.0.");
+        var pack = BuildPack(installation.Profiles, DefaultAllow, DefaultExclude);
+        if (pack.Skipped.Count > 0) throw new InvalidOperationException("Исходные стратегии изменены; расширенный набор не добавлен.");
+        InstallPack(installation, pack);
+        return pack;
+    }
+
     // Validate all existing files before writing any candidate, refusing to overwrite
     // prior or user-modified files. New files are published atomically, one BAT at a time.
     internal static void InstallPack(ZapretInstallation installation, KinqSplitPack pack)

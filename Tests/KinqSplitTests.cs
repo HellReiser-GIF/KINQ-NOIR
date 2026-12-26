@@ -1,4 +1,5 @@
 using ZapretManager.Services;
+using ZapretManager.Desktop;
 using ZapretManager.Models;
 using Xunit;
 
@@ -57,5 +58,37 @@ public sealed class KinqSplitTests
     {
         Assert.True(KinqSplitProfileBuilder.IsGenerated("kinq-split-0123456789abcdef0123.bat"));
         Assert.False(KinqSplitProfileBuilder.IsGenerated("general (ALT3).bat"));
+    }
+
+    [Fact]
+    public void IndividualServiceTargetsAreCoveredByDefaultDomainPack()
+    {
+        var install = new ZapretInstallation
+        {
+            RootPath = ".", BinPath = ".", ListsPath = ".", UtilsPath = ".",
+            ServiceBatPath = "service.bat", Version = "2.0.0",
+            Engine = new ZapretEngine("winws2.exe", "lua", true, true), Profiles = []
+        };
+        var service = new ConnectivityTestService();
+        var youtube = service.LoadTargets(install, DesktopSession.YouTubeTargetGroupText);
+        var discord = service.LoadTargets(install, DesktopSession.DiscordTargetGroupText);
+        var allow = KinqSplitProfileBuilder.NormalizeDomains(KinqSplitProfileBuilder.DefaultAllow, "test");
+        var exclude = KinqSplitProfileBuilder.NormalizeDomains(KinqSplitProfileBuilder.DefaultExclude, "test");
+        static bool Matches(string host, IEnumerable<string> domains) =>
+            domains.Any(domain => host.Equals(domain, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(5, youtube.Count);
+        Assert.Equal(4, discord.Count);
+        Assert.All(youtube.Concat(discord), target =>
+        {
+            Assert.True(Matches(target.PingHost, allow), target.PingHost);
+            Assert.False(Matches(target.PingHost, exclude), target.PingHost);
+        });
+        Assert.Contains(youtube, target => target.PingHost == "redirector.googlevideo.com");
+        Assert.Contains(discord, target => target.PingHost == "gateway.discord.gg");
+        Assert.DoesNotContain(youtube, target => target.PingHost.Contains("discord", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(discord, target => target.PingHost.Contains("youtube", StringComparison.OrdinalIgnoreCase));
+        Assert.False(Matches("example.org", allow));
+        Assert.False(Matches("gosuslugi.ru", allow));
+        Assert.True(Matches("www.gosuslugi.ru", exclude));
     }
 }

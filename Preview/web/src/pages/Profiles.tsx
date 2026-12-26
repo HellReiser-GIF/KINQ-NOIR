@@ -203,9 +203,17 @@ export function Profiles() {
           Проверить<span aria-hidden>выбранные</span>
         </Button>
         <Button kind="primary" icon={Play} disabled={!installed || !visible.length || !!progress || !!state.operation || targetsMissing}
-          onClick={() => start(true)}>Проверить все</Button>
+          data-testid="probe-all-profiles" onClick={() => start(true)}>Проверить все</Button>
       </div>
     </div>
+    {mode === 'connectivity' && <div className="kinq-families" aria-label="Подбор для сервиса">
+      {(['youtube','discord'] as const).map(service=>groupOptions.some(option=>option.value===service) &&
+        <button key={service} data-testid={'target-service-'+service} type="button" className="kinq-family" aria-pressed={activeTargetSet===service}
+          disabled={!!progress || !!state.operation} onClick={() => {setTargetSet(service);setQuery('');}}>
+          {service === 'youtube' ? 'YouTube' : 'Discord'}<span>{visible.length}</span>
+        </button>)}
+      <small data-testid="target-service-count">{visible.length} доступных стратегий. Выберите сервис, затем «Проверить все» для отдельного рейтинга. Текущий профиль после проверки восстанавливается.</small>
+    </div>}
     {state.network.youtube !== 'off' && (targetSet === 'youtube' || targetSet === 'all') &&
       <Callout>Режим YouTube WS может влиять на достоверность отдельных YouTube-тестов.</Callout>}
     {!installed && <Callout><span>Для проверки профилей нужен Zapret. </span>

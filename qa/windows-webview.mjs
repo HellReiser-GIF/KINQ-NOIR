@@ -30,9 +30,24 @@ try{
   {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
  }
- // Exercise the new real UI entry point on the already generated default pack. Re-running
- // it must verify the same immutable files, not install a service or create duplicates.
+ // Verify the real UI displays both separate service selectors and all migrated profiles.
+ // Deliberately do not start a connectivity probe or write via the isolated manager.
  if (process.env.QA_PACK_COUNT) {
+  const profilesNav=await evaluate('(() => {const button=[...document.querySelectorAll("nav button")].find(x=>x.getAttribute("aria-label")==="Стратегии");if(!button)return false;button.click();return true})()');
+  if(!profilesNav)throw new Error('Strategies navigation unavailable');
+  await sleep(350);
+  const expectedProfiles=String(24+Number(process.env.QA_PACK_COUNT));
+  for(const service of ['youtube','discord']){
+   const selector='[data-testid=target-service-'+service+']';
+   const selected=await evaluate('(() => {const button=document.querySelector('+JSON.stringify(selector)+');if(!button || button.disabled)return false;button.click();return true})()');
+   if(!selected)throw new Error('Service target unavailable: '+service);
+   await sleep(250);
+   const detail=await evaluate('(() => ({pressed:document.querySelector('+JSON.stringify(selector)+')?.getAttribute("aria-pressed"),count:document.querySelector('+JSON.stringify(selector)+')?.querySelector("span")?.innerText,all:!!document.querySelector("[data-testid=probe-all-profiles]")}))()');
+   if(detail.pressed!=='true'||detail.count!==expectedProfiles||!detail.all)throw new Error('Service profile count/selector mismatch: '+service+' '+JSON.stringify(detail));
+   const serviceShot=await cdp('Page.captureScreenshot',{format:'png'});
+   await fs.writeFile(path.join(out,'window-strategies-'+service+'.png'),Buffer.from(serviceShot.data,'base64'));
+  }
+  console.log('Both service selectors expose',expectedProfiles,'profiles in the retained old engine folder');
   const found=await evaluate('(() => {const button=[...document.querySelectorAll("nav button")].find(x=>x.getAttribute("aria-label")==="Smart Split"); if(!button)return false;button.click();return true})()');
   if(!found)throw new Error('Smart Split navigation unavailable');
   let ready=false;
@@ -41,17 +56,8 @@ try{
    if(ready)break;await sleep(1000);
   }
   if(!ready)throw new Error('Smart Split compatibility pack button never became ready');
-  await evaluate('document.querySelector("[data-testid=split-create-pack]").click();true');
-  let text='';
-  for(let i=0;i<30;i++){
-   text=await evaluate('document.querySelector(".kinq-split-result")?.innerText||""');
-   if(text.includes(process.env.QA_PACK_COUNT)&&text.includes('вариантов'))break;
-   await sleep(1000);
-  }
-  if(!text.includes(process.env.QA_PACK_COUNT)||!text.includes('вариантов'))throw new Error('Smart Split pack did not validate successfully: '+text);
   const screenshot=await cdp('Page.captureScreenshot',{format:'png'});
   await fs.writeFile(path.join(out,'window-compatibility-pack.png'),Buffer.from(screenshot.data,'base64'));
-  console.log('Verified actual Smart Split UI pack:',process.env.QA_PACK_COUNT,'distinct added candidates');
   const settings=await evaluate('(() => {const button=[...document.querySelectorAll("nav button")].find(x=>x.getAttribute("aria-label")==="Настройки");if(!button)return false;button.click();return true})()');
   if(!settings)throw new Error('Unable to return to Settings for updater test');
   await sleep(350);

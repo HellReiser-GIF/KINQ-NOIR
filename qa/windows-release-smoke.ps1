@@ -64,7 +64,38 @@ try {
  Save-QA
  # Test the released binary, do not start a system service or apply a live network profile.
  $settings=Join-Path $root 'isolated';New-Item $settings -ItemType Directory -Force|Out-Null
- @{LastInstallationPath=$install;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
+ $attachedInstall=$install
+ if($env:QA_LOCAL_ZIP){
+   # Simulate the real manager updater preserving the prior stable 24-profile engine folder.
+   # The independent fixture exercises the exact InstallDefaultPack method used by the live
+   # app, then isolated UI loads that migrated directory. No isolated system guard is changed.
+   $priorZip=Join-Path $settings 'previous-stable.zip'
+   Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.2.1/KINQ-NOIR-Windows-1.2.1-PUBLIC.zip' -OutFile $priorZip
+   if((Get-FileHash -LiteralPath $priorZip).Hash.ToLowerInvariant() -ne '8b6d3abd9dbbe00ecc4791d8943823677abeef791eb8aff1bc58b3ea07097cb0'){throw 'Old stable fixture hash mismatch'}
+   Expand-Archive -LiteralPath $priorZip -DestinationPath (Join-Path $settings 'old-engine')
+   $attachedInstall=Join-Path $settings 'old-engine/KINQ-NOIR-Windows-1.2.1-PUBLIC'
+   $oldProfiles=@(Get-ChildItem -LiteralPath $attachedInstall -File -Filter '*.bat' | Where-Object Name -NotMatch '^service')
+   if($oldProfiles.Count -ne 24){throw 'Expected 24 strategies in previous stable fixture'}
+   $summary.oldProfileCountBeforeUpdate=$oldProfiles.Count
+   # Preserve every existing file byte-for-byte, including a synthetic user list.
+   $userList=Join-Path $attachedInstall 'lists/kinq-migration-user-fixture.txt'
+   [IO.File]::WriteAllText($userList,"example.org"+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
+   $existing=@(Get-ChildItem -LiteralPath $attachedInstall -Recurse -File | ForEach-Object {
+     @{ path=$_.FullName; sha=(Get-FileHash -LiteralPath $_.FullName).Hash }
+   })
+   dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- migrate $attachedInstall
+   if($LASTEXITCODE -ne 0){throw 'Migration of previous stable engine failed'}
+   dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- migrate $attachedInstall
+   if($LASTEXITCODE -ne 0){throw 'Idempotent migration check failed'}
+   foreach($file in $existing){
+     if(!(Test-Path -LiteralPath $file.path -PathType Leaf) -or (Get-FileHash -LiteralPath $file.path).Hash -cne $file.sha){throw 'Migration changed an existing file'}
+   }
+   $migrated=@(Get-ChildItem -LiteralPath $attachedInstall -File -Filter '*.bat' | Where-Object Name -NotMatch '^service')
+   if($migrated.Count -ne $summary.expectedProfiles){throw 'Migration did not make all additional profiles available'}
+   $summary.oldProfileCountAfterUpdate=$migrated.Count
+   $summary.oldFilesPreserved=$existing.Count
+ }
+ @{LastInstallationPath=$attachedInstall;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
  $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
  try {

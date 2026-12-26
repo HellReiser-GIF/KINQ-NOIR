@@ -9,6 +9,32 @@ internal sealed partial class DesktopSession
     private sealed record KinqSplitRequest([property: JsonRequired] string Profile,
         [property: JsonRequired] string Allow, [property: JsonRequired] string Exclude, bool AllCompatible = false);
 
+    // The verified manager update intentionally retains the attached stock engine directory.
+    // Only the live manager may add new inert profiles; the existing isolated guard remains
+    // unchanged. Existing BAT/list files, current network profile, service and DNS are untouched.
+    private void EnsureDefaultKinqCompatibilityPack()
+    {
+        var installation = _installation;
+        if (isolated || installation is null || installation.Version != KinqSplitVerifiedRelease.Version ||
+            HasCriticalStartupError || HasBlockedFlowsealRecovery) return;
+        try
+        {
+            EnsureLiveOperation();
+            EnsureNoBlockedFlowsealRecovery();
+            var before = installation.Profiles.Count;
+            KinqSplitProfileBuilder.InstallDefaultPack(installation);
+            _installation = _discovery.TryLoad(installation.RootPath) ?? installation;
+            var added = _installation.Profiles.Count - before;
+            if (added > 0)
+                Log($"Smart Split: добавлено {added} вариантов для YouTube и Discord. Текущий профиль, служба и пользовательские списки не изменены.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            Log("Расширенный набор не добавлен: " + ex.Message, "warn");
+            PushNotice("Не удалось добавить проверенные варианты YouTube/Discord. Существующее подключение сохранено.", "warn");
+        }
+    }
+
     private object ReadKinqSplit()
     {
         var installation = _installation;
