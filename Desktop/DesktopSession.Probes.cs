@@ -190,6 +190,8 @@ internal sealed partial class DesktopSession
                 throw new ArgumentException("Скрытый профиль не включён в доступные конфиги.");
         }
 
+        if (isAuto) profiles = PrioritizeStrategyCatalog(profiles);
+        if (profiles.Length == 0) throw new InvalidOperationException("Нет профилей для автоматического подбора после возврата штатного каталога.");
         foreach (var profile in profiles) ValidateKinqSplitForUse(install, profile);
 
         // Resolve target set strictly: TCP 16-20 always uses Hyperion suite, never custom domain groups.

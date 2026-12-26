@@ -417,6 +417,10 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             case "kinqCheckUpdate": Read<Empty>(payload); return await CheckAndDownloadKinqUpdateAsync(token);
             case "kinqInstallUpdate": return await InstallKinqUpdateAsync(Read<KinqInstallUpdateRequest>(payload), token);
             case "kinqCancelUpdate": Read<Empty>(payload); return CancelKinqUpdate();
+            case "strategyCatalogStatus": Read<Empty>(payload); return StrategyCatalogStatus();
+            case "strategyCatalogCheck": Read<Empty>(payload); return await CheckStrategyCatalog(token);
+            case "strategyCatalogApply": return ApplyStrategyCatalog(Read<CatalogConfirm>(payload),token);
+            case "strategyCatalogRestore": return RestoreBundledStrategyCatalog(Read<CatalogConfirm>(payload));
             case "kinqMemoryGet": Read<Empty>(payload); return GetKinqMemory();
             case "kinqMemorySave": return SaveKinqMemory(Read<KinqMemorySave>(payload));
             case "kinqMemoryDelete": return DeleteKinqMemory(Read<KinqMemoryDelete>(payload));
@@ -427,6 +431,7 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             case "createKinqSplit": result = CreateKinqSplit(Read<KinqSplitRequest>(payload), token); break;
             case "kinqHealthGet": Read<Empty>(payload); return GetKinqHealth();
             case "kinqHealthCheck": return await CheckKinqHealthAsync(Read<KinqHealthCheckRequest>(payload),token);
+            case "kinqServiceDiagnostics": return await CheckKinqServiceAsync(Read<KinqServiceDiagnosticsRequest>(payload), token);
             case "kinqCheckpointSave": Read<Empty>(payload); return await SaveKinqCheckpointAsync(token);
             case "kinqRollback": return await RestoreKinqCheckpointAsync(Read<KinqConfirm>(payload),token);
             case "kinqSafeSwitch": return await SwitchKinqProfileAsync(Read<KinqSwitchRequest>(payload),token);

@@ -86,6 +86,11 @@ export interface Operations {
   kinqCheckUpdate: Record<string, never>;
   kinqInstallUpdate: { confirmed: boolean };
   kinqCancelUpdate: Record<string, never>;
+  strategyCatalogStatus: Record<string, never>;
+  strategyCatalogCheck: Record<string, never>;
+  strategyCatalogCancel: Record<string, never>;
+  strategyCatalogApply: { confirmed: boolean };
+  strategyCatalogRestore: { confirmed: boolean };
   readKinqSplit: Record<string, never>;
   createKinqSplit: { profile: string; allow: string; exclude: string; allCompatible?: boolean };
   kinqGameStatus: Record<string, never>;
@@ -96,6 +101,7 @@ export interface Operations {
   kinqMemorySelect: Record<string,never>;
   kinqHealthGet: Record<string,never>;
   kinqHealthCheck: { domains:string[] };
+  kinqServiceDiagnostics: { service: "youtube" | "discord" };
   kinqCheckpointSave: Record<string,never>;
   kinqRollback: { confirmed:boolean };
   kinqSafeSwitch: { profile:string; confirmed:boolean };
@@ -135,7 +141,7 @@ export interface WorkspaceAdapter {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => Snapshot;
   dispatch(request: BackendRequest): void;
-  invoke?<T = unknown>(request: BackendRequest): Promise<T>;
+  invoke?<T = unknown>(request: BackendRequest, signal?: AbortSignal): Promise<T>;
   loadScenario?(scenario: Scenario): void;
   loadZapretReleases(query: ReleaseQuery, signal: AbortSignal): Promise<ReleasePage>;
   readList?(id: ListId): Promise<string>;

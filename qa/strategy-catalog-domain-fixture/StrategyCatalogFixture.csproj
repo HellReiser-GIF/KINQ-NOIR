@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+ <ItemGroup>
+ <Compile Include="../../Services/KinqStrategyCatalog.cs" Link="KinqStrategyCatalog.cs" />
+ <Compile Include="../../Services/KinqSplitVerifiedRelease.cs" Link="KinqSplitVerifiedRelease.cs" />
+ <Compile Include="../../Services/AtomicFile.cs" Link="AtomicFile.cs" />
+ <Compile Include="../../Services/KinqSplitProfileBuilder.cs" Link="KinqSplitProfileBuilder.cs" />
+ <Compile Include="../../Models/ZapretInstallation.cs" Link="ZapretInstallation.cs" />
+ <Compile Include="../../Models/ZapretEngine.cs" Link="ZapretEngine.cs" />
+ <Compile Include="../../Models/ConfigProfile.cs" Link="ConfigProfile.cs" />
+ </ItemGroup>
+</Project>

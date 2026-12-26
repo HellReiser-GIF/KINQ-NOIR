@@ -507,6 +507,12 @@ public partial class DesktopWindow : Window
             Send(web, new Response("response", id, stopped, null, stopped ? null : "Проверка не запущена."));
             return;
         }
+        if (operation == "strategyCatalogCancel" && !message.Request.Payload.EnumerateObject().Any())
+        {
+            _session.CancelStrategyCatalogCheck();
+            Send(web, new Response("response", id, true, null, null));
+            return;
+        }
         var allowDuringShutdownPrep = _shutdownPrepTcs is not null && operation == "saveNetwork";
         var serializedSettings = operation is "saveGeneral" or "saveTelegram" or "dismissRestart" || allowDuringShutdownPrep;
         var nonBlocking = serializedSettings || operation is
@@ -557,6 +563,7 @@ public partial class DesktopWindow : Window
                     "maintenance" => "Выполнение обслуживания",
                     "createKinqSplit" => "Создание Smart Split",
                     "kinqHealthCheck" => "Контроль доступности",
+                    "kinqServiceDiagnostics" => "Диагностика сервиса",
                     "kinqCheckpointSave" => "Проверка точки восстановления",
                     "kinqRollback" => "Аварийный откат",
                     "kinqSafeSwitch" => "Безопасное переключение",

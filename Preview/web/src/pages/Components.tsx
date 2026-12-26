@@ -1,4 +1,5 @@
 import { KinqUpdate } from './KinqUpdate';
+import { KinqStrategyCatalog } from './KinqStrategyCatalog';
 import { ArrowDownToLine, FlaskConical, FolderOpen, RotateCw, Send, Shield, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -294,7 +295,7 @@ export function Components() {
         onClick={() => dispatch({ operation: 'checkUpdates', payload: {} })}>Проверить компоненты</Button>
     </PageHeader>
     <section className="component-list" aria-label="Компоненты">
-      <KinqUpdate /><ZapretEntry ctx={ctx} /><OtherEntry ctx={ctx} id="telegram" />
+      <KinqUpdate /><KinqStrategyCatalog /><ZapretEntry ctx={ctx} /><OtherEntry ctx={ctx} id="telegram" />
     </section>
     {ctx.preview && <details className="catalog-demo">
       <summary><FlaskConical size={14} aria-hidden />Сценарии релизов Preview</summary>

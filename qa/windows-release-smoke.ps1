@@ -16,7 +16,7 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
 }
 try {
  $zip=Join-Path $root 'release.zip'
- if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.2-rc.1 (candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.3-rc.1 (candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
  $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
  if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
  if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
