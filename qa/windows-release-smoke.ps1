@@ -83,6 +83,33 @@ try {
   if($null -ne $before){Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -Like 'WinDivert*' -and $_.Name -notin $before } | ForEach-Object { & sc.exe stop $_.Name | Out-Null; & sc.exe delete $_.Name | Out-Null }}
  }
  Save-QA
+
+ if($env:QA_LOCAL_ZIP){
+   # Fresh isolated settings: no remembered engine path. The real published launcher must choose
+   # the verified bundle beside itself, even when launched with an unrelated working directory.
+   $fresh=Join-Path $root 'fresh-start';New-Item $fresh -ItemType Directory -Force|Out-Null
+   $freshSettings=Join-Path $fresh 'settings.json'
+   @{AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 $freshSettings
+   $beforePids=@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+   $beforeFiles=@(Get-ChildItem -LiteralPath $install -File -Filter '*.bat' | ForEach-Object { @{path=$_.FullName;sha=(Get-FileHash -LiteralPath $_.FullName).Hash} })
+   $freshApp=Start-Process $manager -WorkingDirectory $fresh -ArgumentList ('--settings-directory="'+$fresh+'"') -PassThru -WindowStyle Hidden
+   try {
+     $done=$false
+     for($attempt=0;$attempt -lt 50;$attempt++){
+       if($freshApp.HasExited){throw "Fresh portable startup exited: $($freshApp.ExitCode)"}
+       $saved=Get-Content -LiteralPath $freshSettings -Raw | ConvertFrom-Json
+       if($saved.LastInstallationPath){$done=$true;break}
+       Start-Sleep -Milliseconds 500
+     }
+     if(-not $done -or [IO.Path]::GetFullPath($saved.LastInstallationPath) -ine [IO.Path]::GetFullPath($install)){throw 'Fresh startup did not attach the packaged folder'}
+     $newPids=@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue | Where-Object Id -NotIn $beforePids)
+     if($newPids.Count){throw 'Fresh startup started a new engine process'}
+     foreach($file in $beforeFiles){if((Get-FileHash -LiteralPath $file.path).Hash -cne $file.sha){throw 'Fresh startup changed an existing profile'}}
+     $summary.freshPortableAttach='verified bundled location with separate working directory, unchanged profiles and no new engine process'
+   } finally {if(-not $freshApp.HasExited){try{$freshApp.Kill($true);$null=$freshApp.WaitForExit(5000)}catch{}};$freshApp.Dispose()}
+   Save-QA
+ }
+
  # Test the released binary, do not start a system service or apply a live network profile.
  $settings=Join-Path $root 'isolated';New-Item $settings -ItemType Directory -Force|Out-Null
  $attachedInstall=$install

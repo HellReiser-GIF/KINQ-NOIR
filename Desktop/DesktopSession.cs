@@ -213,7 +213,10 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             }
         }
 
-        EnsureDefaultKinqCompatibilityPack();
+        // First-run portable bundle discovery is local and read-only; save just the chosen path.
+        // Leave an existing remembered path, recovery transaction and network state untouched.
+        var attachedBundled = TryAttachBundledOnStartup(activeUpdateTransactionId);
+        if (!attachedBundled) EnsureDefaultKinqCompatibilityPack();
         ResetSelection();
         RefreshFakes();
         LoadPersistedProbeHistory();

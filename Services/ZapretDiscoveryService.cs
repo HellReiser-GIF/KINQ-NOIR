@@ -33,6 +33,36 @@ public sealed class ZapretDiscoveryService
         return null;
     }
 
+
+    /// <summary>
+    /// On a fresh launch only, recognize the verified portable bundle beside this manager.
+    /// No drive search, downloading, profile execution, or service changes.
+    /// A remembered path always wins, even if it is currently unavailable.
+    /// </summary>
+    internal ZapretInstallation? DiscoverBundledOnFirstStart(string managerDirectory, string? rememberedPath)
+    {
+        if (!string.IsNullOrWhiteSpace(rememberedPath) ||
+            string.IsNullOrWhiteSpace(managerDirectory) ||
+            !Path.IsPathFullyQualified(managerDirectory) ||
+            managerDirectory.StartsWith(@"\\", StringComparison.Ordinal))
+            return null;
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(managerDirectory));
+        if (!Directory.Exists(root) ||
+            !File.Exists(Path.Combine(root, "ZapretManager.exe")) ||
+            !File.Exists(Path.Combine(root, "service.bat")))
+            return null;
+
+        if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
+            throw new InvalidOperationException("Папка приложения перенаправлена. Выберите папку вручную.");
+
+        var validation = ValidateInstallation(root);
+        if (!validation.IsCompatible || validation.Installation is null)
+            throw new InvalidOperationException(validation.PrimaryMessage);
+        KinqSplitProfileBuilder.VerifyEngine(validation.Installation);
+        return validation.Installation;
+    }
+
     public ZapretInstallation? TryLoad(string rootPath)
         => TryLoad(rootPath, out _);
 
