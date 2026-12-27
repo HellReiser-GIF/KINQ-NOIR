@@ -431,6 +431,8 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             case "createKinqSplit": result = CreateKinqSplit(Read<KinqSplitRequest>(payload), token); break;
             case "kinqHealthGet": Read<Empty>(payload); return GetKinqHealth();
             case "kinqHealthCheck": return await CheckKinqHealthAsync(Read<KinqHealthCheckRequest>(payload),token);
+            case "kinqServiceDiagnosticsGet": Read<Empty>(payload); return GetKinqServiceDiagnostics();
+            case "kinqServiceDiagnosticsExport": return ExportKinqServiceDiagnostics(Read<KinqServiceDiagnosticsExport>(payload));
             case "kinqServiceDiagnostics": return await CheckKinqServiceAsync(Read<KinqServiceDiagnosticsRequest>(payload), token);
             case "kinqCheckpointSave": Read<Empty>(payload); return await SaveKinqCheckpointAsync(token);
             case "kinqRollback": return await RestoreKinqCheckpointAsync(Read<KinqConfirm>(payload),token);

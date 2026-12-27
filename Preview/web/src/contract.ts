@@ -101,7 +101,9 @@ export interface Operations {
   kinqMemorySelect: Record<string,never>;
   kinqHealthGet: Record<string,never>;
   kinqHealthCheck: { domains:string[] };
-  kinqServiceDiagnostics: { service: "youtube" | "discord" };
+  kinqServiceDiagnosticsGet: Record<string, never>;
+  kinqServiceDiagnostics: { service: "youtube" | "discord"; slot?: "A" | "B"; retry?: boolean };
+  kinqServiceDiagnosticsExport: { service: "youtube" | "discord"; slot: "A" | "B" };
   kinqCheckpointSave: Record<string,never>;
   kinqRollback: { confirmed:boolean };
   kinqSafeSwitch: { profile:string; confirmed:boolean };

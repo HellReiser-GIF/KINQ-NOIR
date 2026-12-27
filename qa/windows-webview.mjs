@@ -41,6 +41,9 @@ try{
       !diagnostics.text.includes('14 доменов / 15 целей') || !diagnostics.text.includes('12 доменов / 13 целей') || !diagnostics.text.includes('буферизация — не проверено') || !diagnostics.text.includes('голос (UDP)'))
       throw new Error('Separate service diagnostics controls or explicit limitations missing');
    results.at(-1).serviceDiagnosticsControls=true;
+   const historyControls=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');const slots=section?.querySelector('[data-testid="service-diagnostics-slot"]');return {slots:slots ? [...slots.options].map(x=>x.value) : [],defaultSlot:slots?.value,lastYoutube:!!section?.querySelector('[data-testid="service-last-success-youtube"]'),lastDiscord:!!section?.querySelector('[data-testid="service-last-success-discord"]'),text:section?.innerText||''}})()`);
+   if(JSON.stringify(historyControls.slots)!=='["A","B"]'||historyControls.defaultSlot!=='A'||!historyControls.lastYoutube||!historyControls.lastDiscord||!historyControls.text.includes('Слоты не переключают профиль')||!historyControls.text.includes('Последний полный успешный замер транспорта'))throw new Error('Diagnostic history controls or honesty labels missing: '+JSON.stringify(historyControls));
+   results.at(-1).diagnosticHistoryControls=true;
    // Do not trigger provider traffic or change the isolated fixture.
   }
  }

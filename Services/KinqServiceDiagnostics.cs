@@ -54,11 +54,35 @@ internal static class KinqServiceDiagnostics
     internal static Task<KinqServiceDiagnosticReport> CheckAsync(string service, CancellationToken token) =>
         CheckAsync(service, (endpoint, ct) => KinqHealthProbe.CheckOneAsync(endpoint.Domain, ct, endpoint.Path, endpoint.WebSocket), token);
 
+    internal static Task<KinqServiceDiagnosticReport> RetryAsync(KinqServiceDiagnosticReport prior, CancellationToken token) =>
+        RetryAsync(prior, (endpoint, ct) => KinqHealthProbe.CheckOneAsync(endpoint.Domain, ct, endpoint.Path, endpoint.WebSocket), token);
+
+    internal static Task<KinqServiceDiagnosticReport> RetryAsync(KinqServiceDiagnosticReport prior,
+        Func<KinqServiceEndpoint, CancellationToken, Task<KinqHealthResult>> check, CancellationToken token)
+    {
+        var ids = prior.Rows.Where(Retryable).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        if (ids.Count == 0) throw new InvalidOperationException("Нет неответивших целей для повторной проверки.");
+        var endpoints = Endpoints(prior.Service).Where(e => ids.Contains(e.Id)).ToArray();
+        if (endpoints.Length != ids.Count) throw new ArgumentException("Неизвестная цель проверки.");
+        return CheckEndpointsAsync(prior.Service, endpoints, check, token);
+    }
+
+    // Any HTTP response, including a rejected WSS upgrade, is evidence of transport response.
+    // Never retry a restricted address: policy rejection is not a timeout.
+    internal static bool Retryable(KinqServiceDiagnosticRow row) => row.HttpStatus is null &&
+        row.Status is "timeout" or "dns-error" or "tls-error" or "network-error";
+
     // Injectable runner lets tests verify endpoint selection, cancellation and status without live traffic.
     internal static async Task<KinqServiceDiagnosticReport> CheckAsync(string service,
         Func<KinqServiceEndpoint, CancellationToken, Task<KinqHealthResult>> check, CancellationToken token)
     {
-        var endpoints = Endpoints(service);
+        return await CheckEndpointsAsync(service, Endpoints(service), check, token);
+    }
+
+    private static async Task<KinqServiceDiagnosticReport> CheckEndpointsAsync(string service,
+        IReadOnlyList<KinqServiceEndpoint> endpoints, Func<KinqServiceEndpoint, CancellationToken, Task<KinqHealthResult>> check, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         using var limit = new SemaphoreSlim(2);
         var rows = await Task.WhenAll(endpoints.Select(async endpoint =>
         {

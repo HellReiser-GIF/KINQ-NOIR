@@ -75,13 +75,87 @@ internal sealed partial class DesktopSession
         return GetKinqHealth();
     }
 
-    private sealed record KinqServiceDiagnosticsRequest(string Service);
+    private sealed record KinqServiceDiagnosticsRequest(string Service, string? Slot = null, bool Retry = false);
+    private sealed record KinqServiceDiagnosticsExport(string Service, string Slot);
+    private readonly KinqServiceDiagnosticHistory _kinqServiceHistory = new(Path.Combine(settingsService.SettingsDirectory, "kinq-service-diagnostics-v1.json"));
+
+    private KinqDiagnosticContext CaptureKinqDiagnosticContext()
+    {
+        // Observe the manager only; do not start, switch, restore or test a route here.
+        try
+        {
+            var runtime = CaptureKinqRunningState();
+            var profile = RequireProfile(runtime.RunningProfileFileName);
+            var hash = KinqProfileHash(profile);
+            var mode = runtime.RuntimeMode == ZapretRuntimeMode.Service ? "service" : "manual";
+            var identity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", runtime.RunningProfileFileName, hash))));
+            var installation = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", runtime.RootPath, runtime.Version, runtime.ExecutablePath, mode))));
+            var label = profile.Name;
+            if (string.IsNullOrWhiteSpace(label) || label.Length > 160 || label.Any(char.IsControl) || label.IndexOfAny(['/', '\\']) >= 0)
+                label = "Активный профиль";
+            return new(mode, identity, label, installation);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or InvalidDataException)
+        { return KinqDiagnosticContext.Unknown; }
+    }
+
+    private object GetKinqServiceDiagnostics()
+    {
+        var history = _kinqServiceHistory.Load();
+        var comparable = new[] { "youtube", "discord" }.ToDictionary(service => service,
+            service => KinqServiceDiagnosticHistory.Comparable(
+                KinqServiceDiagnosticHistory.FindSlot(history.LastFull, service, "A"),
+                KinqServiceDiagnosticHistory.FindSlot(history.LastFull, service, "B")));
+        // The WebView needs only display labels, never local profile/installation fingerprints.
+        static object View(KinqDiagnosticSnapshot value) => new
+        {
+            value.Report, context = new { value.Context.Mode, value.Context.ProfileLabel }, value.IsRetry, value.Slot
+        };
+        return new { latest = history.Latest.Select(View).ToArray(), lastFull = history.LastFull.Select(View).ToArray(),
+            lastSuccess = history.LastSuccess.Select(View).ToArray(), comparable };
+    }
 
     private async Task<object> CheckKinqServiceAsync(KinqServiceDiagnosticsRequest request, CancellationToken token)
     {
         EnsureLiveOperation();
+        _ = KinqServiceDiagnostics.Endpoints(request.Service);
+        var slot = request.Slot ?? "A";
+        if (slot is not ("A" or "B")) throw new ArgumentException("Выберите слот A или B.");
         using var gameGuard = BeginKinqProbeGameGuard(token);
-        return await KinqServiceDiagnostics.CheckAsync(request.Service, gameGuard.Token);
+        var before = CaptureKinqDiagnosticContext();
+        var prior = KinqServiceDiagnosticHistory.FindSlot(_kinqServiceHistory.Load().Latest, request.Service, slot);
+        if (request.Retry && (prior is null || !before.SameAs(prior.Context)))
+            throw new InvalidOperationException("Повтор возможен только для последнего замера с тем же подтверждённым активным профилем. Выполните полную проверку.");
+        var report = request.Retry
+            ? await KinqServiceDiagnostics.RetryAsync(prior!.Report, gameGuard.Token)
+            : await KinqServiceDiagnostics.CheckAsync(request.Service, gameGuard.Token);
+        gameGuard.Token.ThrowIfCancellationRequested();
+        var after = CaptureKinqDiagnosticContext();
+        var context = before.SameAs(after) ? before : KinqDiagnosticContext.Unknown;
+        if (request.Retry && !context.Confirmed)
+            throw new InvalidOperationException("Активный профиль не подтверждён после повторной проверки; прежний замер сохранён.");
+        _kinqServiceHistory.Append(new(report, context, request.Retry, slot), gameGuard.Token);
+        return GetKinqServiceDiagnostics();
+    }
+
+    private object ExportKinqServiceDiagnostics(KinqServiceDiagnosticsExport request)
+    {
+        EnsureLiveOperation();
+        _ = KinqServiceDiagnostics.Endpoints(request.Service);
+        if (request.Slot is not ("A" or "B")) throw new ArgumentException("Выберите слот A или B.");
+        var snapshot = KinqServiceDiagnosticHistory.FindSlot(_kinqServiceHistory.Load().Latest, request.Service, request.Slot)
+            ?? throw new InvalidOperationException("Сначала выполните диагностику.");
+        var content = KinqServiceDiagnosticHistory.RedactedExport(snapshot);
+        var picker = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Сохранить обезличенный отчёт диагностики", Filter = "Текстовый отчёт|*.txt",
+            DefaultExt = ".txt", AddExtension = true, OverwritePrompt = true,
+            FileName = $"KINQ-NOIR-{request.Service}-diagnostics.txt"
+        };
+        if (picker.ShowDialog() != true) return new { saved = false };
+        // The chosen file is the only destination; no upload or telemetry.
+        AtomicFile.Write(picker.FileName, System.Text.Encoding.UTF8.GetBytes(content));
+        return new { saved = true };
     }
 
     private ZapretStateSnapshot CaptureKinqRunningState()
