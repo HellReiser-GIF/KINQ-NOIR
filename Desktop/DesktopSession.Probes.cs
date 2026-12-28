@@ -7,8 +7,8 @@ namespace ZapretManager.Desktop;
 
 internal sealed partial class DesktopSession
 {
-    internal const string YouTubeTargetGroupText = "www.youtube.com, https://www.youtube.com/watch?v=jNQXAC9IVRw, youtu.be, i.ytimg.com, redirector.googlevideo.com";
-    internal const string DiscordTargetGroupText = "discord.com, gateway.discord.gg, cdn.discordapp.com, updates.discord.com";
+    internal static readonly string YouTubeTargetGroupText = KinqServiceDiagnostics.StrategyTargetGroupText("youtube");
+    internal static readonly string DiscordTargetGroupText = KinqServiceDiagnostics.StrategyTargetGroupText("discord");
     private static readonly (string Id, string Name, string TargetsText)[] BuiltInTargetGroups =
     [
         ("all", "Все домены", ""),
@@ -42,7 +42,8 @@ internal sealed partial class DesktopSession
         var list = new List<object>();
         foreach (var (id, name, text) in BuiltInTargetGroups)
         {
-            list.Add(new { id, name, targetsText = text, custom = false });
+            list.Add(new { id, name, targetsText = text, custom = false,
+                targetNames = id is "youtube" or "discord" ? KinqServiceDiagnostics.StrategyTargets(id).Select(t => t.Name).ToArray() : null });
         }
 
         foreach (var custom in _settings.CustomTargetGroups ?? [])
@@ -579,7 +580,7 @@ internal sealed partial class DesktopSession
             check => new StandardCheck(check.Status switch
             {
                 "UNSUP" => "UNSUPPORTED", "OK" or "TIMEOUT" or "DNS_FALLBACK" => check.Status, _ => "ERROR"
-            }, check.TimeMs)))).ToArray();
+            }, check.TimeMs, check.HttpCode)), target.IsDiagnosticOnly)).ToArray();
         var latency = result.TargetResults.SelectMany(target => target.Checks)
             .Where(check => check.Protocol == "HTTP" && check.Status == "OK" && check.TimeMs.HasValue)
             .Select(check => (double)check.TimeMs!.Value).ToArray();
@@ -589,7 +590,8 @@ internal sealed partial class DesktopSession
             ProbeOutcomeKind.Partial => "partial",
             _ => "blocked"
         }, Standard: targets, Metrics: new ProbeMetrics(result.SuccessCount, result.TotalCount,
-            latency.Length > 0 ? (long)Math.Round(latency.Average()) : null));
+            latency.Length > 0 ? (long)Math.Round(latency.Average()) : null,
+            result.TargetResults.Count(t => t.Checks.Any(c => c.HttpCode is >= 100 and <= 599)), result.TargetResults.Count));
     }
 
     internal static CheckResult TcpResult(TcpFreezeConfigResult result)
@@ -685,8 +687,8 @@ internal sealed partial class DesktopSession
 
     internal sealed record CheckResult(string Status, string? LaunchFailure = null, string? ErrorMessage = null,
         StandardTarget[]? Standard = null, TcpCheck[]? Tcp = null, ProbeMetrics? Metrics = null);
-    internal sealed record ProbeMetrics(int Passed, int Total, long? Latency);
-    internal sealed record StandardTarget(string Target, Dictionary<string, StandardCheck> Checks);
-    internal sealed record StandardCheck(string Status, long? TimeMs);
+    internal sealed record ProbeMetrics(int Passed, int Total, long? Latency, int? RespondedTargets = null, int? CheckedTargets = null);
+    internal sealed record StandardTarget(string Target, Dictionary<string, StandardCheck> Checks, bool IsDiagnosticOnly = false);
+    internal sealed record StandardCheck(string Status, long? TimeMs, int? HttpCode = null);
     internal sealed record TcpCheck(string Target, string Protocol, string Status, int? HttpCode, long? SentBytes, long? ReceivedBytes, long? TimeMs);
 }

@@ -101,7 +101,7 @@ internal sealed partial class DesktopSession
                 return profiles.Where(p=>!managed.Contains(p.FileName)||active.Contains(p.FileName))
                     .OrderBy(p=>Array.FindIndex(ids,id=>id.Equals(p.FileName,StringComparison.OrdinalIgnoreCase)) is var i && i>=0?i:int.MaxValue).ToArray();
             }
-            catch(Exception ex) when(ex is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or FormatException)
+            catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or FormatException)
             { Log("Каталог несовместим с текущим движком; используется штатный набор.","warn");return profiles.Where(p=>!managed.Contains(p.FileName)).ToArray(); }
         }
         catch(Exception ex) when(ex is IOException or ArgumentException or InvalidOperationException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or FormatException)

@@ -30,7 +30,7 @@ public sealed class ConnectivityTestService
         string StatusText,
         string Details,
         long? DurationMs,
-        bool UsedDnsFallback = false);
+        bool UsedDnsFallback = false, int? HttpCode = null);
     private sealed record DohResolutionResult(string? Address, string? ErrorMessage);
 
     public async Task<ConfigProbeResult> ProbeConfigAsync(
@@ -58,7 +58,8 @@ public sealed class ConnectivityTestService
             await WaitForWinwsStateAsync(installation, shouldBeRunning: true, cancellationToken);
             await Task.Delay(ProbeStartDelay, cancellationToken);
 
-            var results = await Task.WhenAll(targets.Select(target => ProbeTargetAsync(target, dohTemplate, dohResolutionCache, cancellationToken)));
+            var results = await ProbeBoundedAsync(targets,
+                (target, ct) => ProbeTargetAsync(target, dohTemplate, dohResolutionCache, ct), cancellationToken);
             var scoredResults = results
                 .Where(result => !result.IsDiagnosticOnly)
                 .ToArray();
@@ -144,6 +145,18 @@ public sealed class ConnectivityTestService
             await _processService.StopAsync(installation);
             await WaitForWinwsStateAsync(installation, shouldBeRunning: false, CancellationToken.None);
         }
+    }
+
+    internal static async Task<T[]> ProbeBoundedAsync<T>(IReadOnlyList<ConnectivityTarget> targets,
+        Func<ConnectivityTarget, CancellationToken, Task<T>> probe, CancellationToken token)
+    {
+        using var limit = new SemaphoreSlim(4);
+        return await Task.WhenAll(targets.Select(async target =>
+        {
+            await limit.WaitAsync(token);
+            try { token.ThrowIfCancellationRequested(); return await probe(target, token); }
+            finally { limit.Release(); }
+        }));
     }
 
     public TimeSpan GetEstimatedProfileProbeDuration()
@@ -253,7 +266,7 @@ public sealed class ConnectivityTestService
             PingMilliseconds = pingMilliseconds,
             Checks =
             [
-                ..protocolChecks.Select(result => new ConnectivityCheck(result.Label, result.StatusText, result.DurationMs)),
+                ..protocolChecks.Select(result => new ConnectivityCheck(result.Label, result.StatusText, result.DurationMs, result.HttpCode)),
                 new ConnectivityCheck("PING", pingMilliseconds.HasValue ? "OK" : "ERROR", pingMilliseconds)
             ],
             IsDiagnosticOnly = target.IsDiagnosticOnly,
@@ -336,7 +349,7 @@ public sealed class ConnectivityTestService
                 Details: success
                     ? $"HTTP {httpCode}"
                     : BuildCurlFailureDetails(process.ExitCode, standardOutput, standardError),
-                DurationMs: success ? stopwatch.ElapsedMilliseconds : null);
+                DurationMs: success ? stopwatch.ElapsedMilliseconds : null, HttpCode: int.TryParse(httpCode, out var code) && code is >= 100 and <= 599 ? code : null);
         }
         catch (Exception ex)
         {
@@ -401,21 +414,16 @@ public sealed class ConnectivityTestService
         yield return targetUri.AbsoluteUri;
     }
 
-    private static bool TryParseCurlProbeOutput(string output, int exitCode, out string httpCode)
+    internal static bool TryParseCurlProbeOutput(string output, int exitCode, out string httpCode)
     {
         httpCode = "ERR";
-
-        if (exitCode != 0)
-        {
-            return false;
-        }
 
         var parts = output
             .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0)
         {
             httpCode = "000";
-            return true;
+            return false;
         }
 
         if (!Regex.IsMatch(parts[0], "^\\d{3}$"))
@@ -424,7 +432,7 @@ public sealed class ConnectivityTestService
         }
 
         httpCode = parts[0];
-        return true;
+        return exitCode == 0 && int.TryParse(httpCode, out var valid) && valid is >= 100 and <= 599;
     }
 
     private static bool IsUnsupportedProtocol(int exitCode, string standardOutput, string standardError)
@@ -521,7 +529,7 @@ public sealed class ConnectivityTestService
                     ? $"Системный DNS не прошёл, но цель подтверждена через DoH fallback ({resolution.Address}), HTTP {httpCode}"
                     : $"DoH fallback ({resolution.Address}) не помог: {BuildCurlFailureDetails(process.ExitCode, standardOutput, standardError)}",
                 DurationMs: success ? stopwatch.ElapsedMilliseconds : null,
-                UsedDnsFallback: success);
+                UsedDnsFallback: success, HttpCode: int.TryParse(httpCode, out var code) && code is >= 100 and <= 599 ? code : null);
         }
         catch (Exception ex)
         {
@@ -918,6 +926,10 @@ public sealed class ConnectivityTestService
 
     private static IReadOnlyList<ConnectivityTarget> BuildCustomTargets(string customTarget)
     {
+        foreach (var service in new[] { "youtube", "discord" })
+            if (string.Equals(customTarget, KinqServiceDiagnostics.StrategyTargetGroupText(service), StringComparison.Ordinal))
+                return KinqServiceDiagnostics.StrategyTargets(service);
+
         var values = customTarget
             .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToArray();

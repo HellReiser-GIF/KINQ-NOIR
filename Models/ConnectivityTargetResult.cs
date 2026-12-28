@@ -14,4 +14,4 @@ public sealed class ConnectivityTargetResult
     public IReadOnlyList<ConnectivityCheck> Checks { get; init; } = [];
 }
 
-public sealed record ConnectivityCheck(string Protocol, string Status, long? TimeMs);
+public sealed record ConnectivityCheck(string Protocol, string Status, long? TimeMs, int? HttpCode = null);

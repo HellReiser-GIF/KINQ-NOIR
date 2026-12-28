@@ -78,6 +78,7 @@ internal sealed partial class DesktopSession
     private sealed record KinqServiceDiagnosticsRequest(string Service, string? Slot = null, bool Retry = false);
     private sealed record KinqServiceDiagnosticsExport(string Service, string Slot);
     private readonly KinqServiceDiagnosticHistory _kinqServiceHistory = new(Path.Combine(settingsService.SettingsDirectory, "kinq-service-diagnostics-v1.json"));
+    private readonly KinqServiceDiagnosticTrend _kinqServiceTrend = new(Path.Combine(settingsService.SettingsDirectory, "kinq-service-diagnostic-trend-v1.json"));
 
     private KinqDiagnosticContext CaptureKinqDiagnosticContext()
     {
@@ -99,9 +100,10 @@ internal sealed partial class DesktopSession
         { return KinqDiagnosticContext.Unknown; }
     }
 
-    private object GetKinqServiceDiagnostics()
+    private object GetKinqServiceDiagnostics(bool trendWriteFailed = false)
     {
         var history = _kinqServiceHistory.Load();
+        var trend = _kinqServiceTrend.Load();
         var comparable = new[] { "youtube", "discord" }.ToDictionary(service => service,
             service => KinqServiceDiagnosticHistory.Comparable(
                 KinqServiceDiagnosticHistory.FindSlot(history.LastFull, service, "A"),
@@ -112,7 +114,7 @@ internal sealed partial class DesktopSession
             value.Report, context = new { value.Context.Mode, value.Context.ProfileLabel }, value.IsRetry, value.Slot
         };
         return new { latest = history.Latest.Select(View).ToArray(), lastFull = history.LastFull.Select(View).ToArray(),
-            lastSuccess = history.LastSuccess.Select(View).ToArray(), comparable };
+            lastSuccess = history.LastSuccess.Select(View).ToArray(), comparable, trend = trend.Points, trendUnavailable = trend.Unavailable || trendWriteFailed };
     }
 
     private async Task<object> CheckKinqServiceAsync(KinqServiceDiagnosticsRequest request, CancellationToken token)
@@ -134,8 +136,10 @@ internal sealed partial class DesktopSession
         var context = before.SameAs(after) ? before : KinqDiagnosticContext.Unknown;
         if (request.Retry && !context.Confirmed)
             throw new InvalidOperationException("Активный профиль не подтверждён после повторной проверки; прежний замер сохранён.");
-        _kinqServiceHistory.Append(new(report, context, request.Retry, slot), gameGuard.Token);
-        return GetKinqServiceDiagnostics();
+        var snapshot = new KinqDiagnosticSnapshot(report, context, request.Retry, slot);
+        _kinqServiceHistory.Append(snapshot, gameGuard.Token);
+        var savedTrend = _kinqServiceTrend.TryAppend(snapshot);
+        return GetKinqServiceDiagnostics(!savedTrend);
     }
 
     private object ExportKinqServiceDiagnostics(KinqServiceDiagnosticsExport request)

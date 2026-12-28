@@ -1,2 +1,3 @@
 # Signed catalog bytes must remain unchanged on every OS.
 updates/strategy-catalog.json -text
+qa/fixtures/strategy-catalog-seq3.json -text

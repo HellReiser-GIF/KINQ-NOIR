@@ -2,19 +2,15 @@ import { Activity, Globe2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Callout, Status } from '../ui/primitives';
 import { useWorkspace } from '../workspace';
+import { diagnosticStatus, trendSummary, latencyText, type TrendPoint } from '../service-diagnostic-trend';
 
 type Service = 'youtube' | 'discord';
 type Slot = 'A' | 'B';
 type Row = { id: string; label: string; endpoint: string; status: string; httpStatus?: number | null; elapsedMs?: number | null; detail: string };
 type Report = { service: Service; checkedAt: string; rows: Row[] };
 type Saved = { report: Report; context: { mode: string; profileLabel?: string | null }; isRetry: boolean; slot: Slot };
-type History = { latest: Saved[]; lastFull: Saved[]; lastSuccess: Saved[]; comparable: Record<Service, boolean> };
+type History = { latest: Saved[]; lastFull: Saved[]; lastSuccess: Saved[]; comparable: Record<Service, boolean>; trend?: TrendPoint[]; trendUnavailable?: boolean };
 const empty: History = { latest: [], lastFull: [], lastSuccess: [], comparable: {youtube:false, discord:false} };
-const labels: Record<string, string> = {
-  ok: 'HTTPS отвечает', 'http-error': 'HTTP-ответ (транспорт доступен)', 'ws-ok': 'WebSocket Upgrade 101',
-  'ws-rejected': 'WebSocket не подтверждён', timeout: 'Тайм-аут', 'dns-error': 'Ошибка DNS',
-  'tls-error': 'Ошибка TLS', 'network-error': 'Нет соединения', restricted: 'Непубличный адрес',
-};
 const services = ['youtube','discord'] as const;
 const serviceName = (s: Service) => s === 'youtube' ? 'YouTube' : 'Discord';
 const pick = (items: Saved[], service: Service, slot: Slot) => items.find(x => x.report.service === service && x.slot === slot);
@@ -98,15 +94,17 @@ export function ServiceDiagnostics() {
       const respondingDomains = new Set(rows.filter(r => r.httpStatus != null).map(domain));
       const wss = rows.filter(r => r.endpoint.startsWith('wss://'));
       const repeatCount = rows.filter(retryable).length;
+      const trend = (history.trend ?? []).filter(p => p.service===service && p.slot===slot);
+      const summary = trendSummary(trend);
       return <div key={service}>
         <h3>{serviceName(service)} · слот {slot}{saved ? ' · ' + time(saved) : ''}</h3>
         {saved ? <>
           <p className="muted">{contextLabel(saved)} · {saved.isRetry ? 'Отдельный повторный замер; итоги полной проверки не изменены' : 'Полный замер'}</p>
-          <p className="muted" role="status">Ответ транспорта: {respondingDomains.size}/{domains.size} доменов · HTTPS 2xx/3xx: {rows.filter(r => r.status === 'ok').length}/{rows.length - wss.length} · HTTP вне 2xx/3xx: {rows.filter(r => r.status === 'http-error').length}{wss.length ? " · WSS: " + wss.filter(r => r.status === 'ws-ok').length + "/" + wss.length : ""}</p>
+          <p className="muted" role="status">Ответ транспорта: {respondingDomains.size}/{domains.size} доменов · Нет ответа: {rows.filter(r => diagnosticStatus(r.status).category === 'no-response').length} целей · Не проверено: {rows.filter(r => diagnosticStatus(r.status).category === 'skipped').length} целей · HTTPS 2xx/3xx: {rows.filter(r => r.status === 'ok').length}/{rows.length - wss.length} · HTTP вне 2xx/3xx: {rows.filter(r => r.status === 'http-error').length}{wss.length ? " · WSS: " + wss.filter(r => r.status === 'ws-ok').length + "/" + wss.length : ""}</p>
           <div className="kinq-health-table" role="table" aria-label={serviceName(service) + ': отдельные проверки'}>
             {rows.map(r => <div key={r.id} className="kinq-health-row" role="row">
               <div role="cell"><strong>{r.label}</strong><small>{r.endpoint}</small></div>
-              <div role="cell"><Status tone={r.status === 'ok' || r.status === 'ws-ok' ? 'ok' : r.httpStatus != null || r.status === 'restricted' ? 'warn' : 'error'}>{labels[r.status] ?? r.status}</Status><small>{r.detail}</small></div>
+              <div role="cell"><Status tone={diagnosticStatus(r.status).tone}>{diagnosticStatus(r.status).label}</Status><small>{r.detail}</small></div>
               <code role="cell">{r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс</code>
             </div>)}
           </div>
@@ -117,9 +115,38 @@ export function ServiceDiagnostics() {
           {saved.context.mode==='not-confirmed' && repeatCount>0 && <p className="muted">Повтор ограничен тем же подтверждённым активным профилем. Выполните полную проверку, если профиль неизвестен или изменился.</p>}
           {saved.isRetry && full && <p className="muted">Последний полный замер: {time(full)} · {responses(full)}/{full.report.rows.length} ответов транспорта.</p>}
         </> : <p className="muted">Замер ещё не сохранён.</p>}
+        <div className="kinq-health-checkpoint" data-testid={'service-observation-history-'+service}>
+          <div><strong>История наблюдений · до 8 полных замеров</strong>
+            <p>Локальные записи сделанных вручную проверок; повтор отдельных целей в историю не входит. Не является измерением стабильности воспроизведения или оценкой профилей.</p>
+            {history.trendUnavailable && <p role="status">Не удалось прочитать или сохранить часть истории. Последний результат диагностики остаётся доступен.</p>}
+            {trend.length === 0 ? <p className="muted">Нет сохранённых полных замеров этой версии.</p> : <>
+              <p>Полных замеров: {trend.length} · ответы среди проверенных целей: {summary.percentage == null ? 'нет проверок' : summary.percentage + '%'} ({summary.responded}/{summary.attempted}) · пропущено: {summary.skipped}</p>
+              <details><summary>Посмотреть время и результаты замеров</summary>
+                <div className="kinq-observation-legend" aria-hidden="true"><span><i className="observation-replied"/>Ответ</span><span><i className="observation-missing"/>Без ответа</span><span><i className="observation-skipped"/>Не проверено</span></div>
+                <div className="kinq-health-table" role="table" aria-label="История полных замеров">
+                  <div className="kinq-health-row kinq-health-tablehead" role="row">
+                    <div role="columnheader">Дата и цели</div><div role="columnheader">Ответы транспорта</div><div role="columnheader">Время</div>
+                  </div>
+                  {trend.map((p,i) => <div className="kinq-health-row" role="row" key={p.checkedAt+'-'+i}>
+                    <div role="cell"><strong>{new Date(p.checkedAt).toLocaleString('ru-RU')}</strong><small>Целей: {p.targets}</small></div>
+                    <div role="cell">Ответ: {p.responded} · без ответа: {p.noResponse}
+                      <small>Не проверено: {p.skipped} · HTTP вне 2xx/3xx: {p.httpErrors}{p.webSocketRejected > 0 ? ' · WSS без Upgrade: '+p.webSocketRejected : ''}</small>
+                      <div className="kinq-observation-bar" aria-hidden="true">
+                        {p.responded > 0 && <span className="observation-replied" style={{width:100*p.responded/p.targets+'%'}} />}
+                        {p.noResponse > 0 && <span className="observation-missing" style={{width:100*p.noResponse/p.targets+'%'}} />}
+                        {p.skipped > 0 && <span className="observation-skipped" style={{width:100*p.skipped/p.targets+'%'}} />}
+                      </div></div>
+                    <div role="cell"><small>Медиана времени ответов</small>{latencyText(p)}</div>
+                  </div>)}
+                </div>
+              </details>
+              <p className="muted">Медиана считается только по полученным ответам с измеренным временем; разные цели и состояние сети делают сравнение приблизительным.</p>
+            </>}
+          </div><Status tone="warn">Наблюдения</Status>
+        </div>
         <p data-testid={'service-last-success-'+service} className="muted">Последний полный успешный замер транспорта: {lastSuccess ? `${time(lastSuccess)} · ${contextLabel(lastSuccess)}` : 'нет'}. HTTPS-ответы от всех целей и подтверждённый WSS, если предусмотрен.</p>
         {lastSuccess && <details><summary>Посмотреть сохранённый успешный замер</summary><ul>
-          {lastSuccess.report.rows.map(r => <li key={r.id}>{r.label}: {labels[r.status] ?? r.status} · {r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс</li>)}
+          {lastSuccess.report.rows.map(r => <li key={r.id}>{r.label}: {diagnosticStatus(r.status).label} · {r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс</li>)}
         </ul></details>}
         {a && b && <div className="kinq-health-checkpoint" data-testid={'service-comparison-'+service}>
           <div><strong>Сравнение полных замеров A / B</strong>
@@ -129,7 +156,7 @@ export function ServiceDiagnostics() {
           </div><Status tone={history.comparable[service] ? 'ok' : 'warn'}>{history.comparable[service] ? 'Два профиля' : 'Недостаточно данных'}</Status>
         </div>}
         {a && b && history.comparable[service] && <details><summary>Посмотреть сравнение отдельных целей</summary><ul>
-          {a.report.rows.map(r => {const second = b.report.rows.find(other => other.id===r.id)!; return <li key={r.id}>{r.label}: A — {labels[r.status] ?? r.status} ({r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс); B — {labels[second.status] ?? second.status} ({second.httpStatus ?? '—'} / {second.elapsedMs ?? '—'} мс)</li>;})}
+          {a.report.rows.map(r => {const second = b.report.rows.find(other => other.id===r.id)!; return <li key={r.id}>{r.label}: A — {diagnosticStatus(r.status).label} ({r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс); B — {diagnosticStatus(second.status).label} ({second.httpStatus ?? '—'} / {second.elapsedMs ?? '—'} мс)</li>;})}
         </ul></details>}
       </div>;
     })}

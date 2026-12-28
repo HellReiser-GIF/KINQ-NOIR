@@ -51,6 +51,96 @@ internal static class KinqServiceDiagnostics
         _ => throw new ArgumentException("Выберите YouTube или Discord.")
     };
 
+    // Mirrors project-listed domains plus vetted diagnostic endpoints; no claim that dynamic CDN hosts remain online.
+    // Diagnostic-only targets are intentionally excluded from the strategy score: they may be outside the default split pack.
+    private static readonly string[] ListedYouTube =
+    [
+            "youtu.be",
+            "youtube.com",
+            "i.ytimg.com",
+            "i9.ytimg.com",
+            "yt3.ggpht.com",
+            "yt4.ggpht.com",
+            "googleapis.com",
+            "jnn-pa.googleapis.com",
+            "googleusercontent.com",
+            "signaler-pa.youtube.com",
+            "youtubei.googleapis.com",
+            "manifest.googlevideo.com",
+            "yt3.googleusercontent.com",
+            "rr1---sn-4axm-n8vs.googlevideo.com",
+            "rr1---sn-gvnuxaxjvh-o8ge.googlevideo.com",
+            "rr1---sn-ug5onuxaxjvh-p3ul.googlevideo.com",
+            "rr1---sn-ug5onuxaxjvh-n8v6.googlevideo.com",
+            "rr4---sn-q4flrnsl.googlevideo.com",
+            "rr10---sn-gvnuxaxjvh-304z.googlevideo.com",
+            "rr14---sn-n8v7kn7r.googlevideo.com",
+            "rr16---sn-axq7sn76.googlevideo.com",
+            "rr1---sn-8ph2xajvh-5xge.googlevideo.com",
+            "rr1---sn-gvnuxaxjvh-5gie.googlevideo.com",
+            "rr12---sn-gvnuxaxjvh-bvwz.googlevideo.com",
+            "rr5---sn-n8v7knez.googlevideo.com",
+            "rr1---sn-u5uuxaxjvhg0-ocje.googlevideo.com",
+            "rr2---sn-q4fl6ndl.googlevideo.com",
+            "rr5---sn-gvnuxaxjvh-n8vk.googlevideo.com",
+            "rr4---sn-jvhnu5g-c35d.googlevideo.com",
+            "rr1---sn-q4fl6n6y.googlevideo.com",
+            "rr2---sn-hgn7ynek.googlevideo.com",
+            "rr1---sn-xguxaxjvh-gufl.googlevideo.com"
+    ];
+    private static readonly string[] ListedDiscord =
+    [
+            "dis.gd",
+            "discord.co",
+            "discord.gg",
+            "discord.app",
+            "discord.com",
+            "discord.dev",
+            "discord.new",
+            "discord.gift",
+            "discord.gifts",
+            "discord.media",
+            "discord.store",
+            "discord.design",
+            "discordapp.com",
+            "discordcdn.com",
+            "discordsez.com",
+            "discordsays.com",
+            "discordmerch.com",
+            "discordpartygames.com",
+            "discordactivities.com",
+            "stable.dl2.discordapp.net",
+            "discord-attachments-uploads-prd.storage.googleapis.com"
+    ];
+    private static readonly HashSet<string> PrimaryYouTube = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be", "i.ytimg.com", "i9.ytimg.com",
+        "s.ytimg.com", "redirector.googlevideo.com", "manifest.googlevideo.com"
+    };
+    private static readonly HashSet<string> PrimaryDiscord = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "discord.com", "gateway.discord.gg", "cdn.discordapp.com", "media.discordapp.net",
+        "images-ext-1.discordapp.net", "images-ext-2.discordapp.net", "updates.discord.com",
+        "discord.gg", "discordapp.com", "stable.dl2.discordapp.net"
+    };
+    internal static IReadOnlyList<ZapretManager.Models.ConnectivityTarget> StrategyTargets(string service)
+    {
+        var endpoints = Endpoints(service);
+        var listed = service == "youtube" ? ListedYouTube : ListedDiscord;
+        var primary = service == "youtube" ? PrimaryYouTube : PrimaryDiscord;
+        // Prefer useful bounded paths instead of generic roots and deduplicate by hostname.
+        var preferred = endpoints.OrderByDescending(x => x.Id is "youtube-connectivity" or "discord-discovery" or "discord-cdn")
+            .Select(x => new Uri("https://" + x.Domain + x.Path))
+            .Concat(listed.Select(x => new Uri("https://" + x + "/")))
+            .DistinctBy(x => x.Host, StringComparer.OrdinalIgnoreCase);
+        return preferred.Select(x => new ZapretManager.Models.ConnectivityTarget
+        {
+            Name = x.Host, PingHost = x.Host, Url = x, IsDiagnosticOnly = !primary.Contains(x.Host)
+        }).ToArray();
+    }
+    internal static string StrategyTargetGroupText(string service) =>
+        string.Join(", ", StrategyTargets(service).Select(x => x.Url!.AbsoluteUri));
+
     internal static Task<KinqServiceDiagnosticReport> CheckAsync(string service, CancellationToken token) =>
         CheckAsync(service, (endpoint, ct) => KinqHealthProbe.CheckOneAsync(endpoint.Domain, ct, endpoint.Path, endpoint.WebSocket), token);
 

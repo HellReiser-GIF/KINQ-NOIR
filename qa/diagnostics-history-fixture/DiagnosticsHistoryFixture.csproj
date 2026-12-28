@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+    <Compile Include="../../Services/AtomicFile.cs" Link="AtomicFile.cs" />
+    <Compile Include="../../Services/KinqHealthProbe.cs" Link="KinqHealthProbe.cs" />
+    <Compile Include="../../Services/KinqServiceDiagnostics.cs" Link="KinqServiceDiagnostics.cs" />
+    <Compile Include="../../Models/ConnectivityTarget.cs" Link="ConnectivityTarget.cs" />
+    <Compile Include="../../Services/KinqServiceDiagnosticHistory.cs" Link="KinqServiceDiagnosticHistory.cs" />
+    <Compile Include="../../Services/KinqServiceDiagnosticTrend.cs" Link="KinqServiceDiagnosticTrend.cs" />
+    <Compile Include="../../Services/KinqStrategyCatalog.cs" Link="KinqStrategyCatalog.cs" />
+    <Compile Include="../../Services/KinqSplitVerifiedRelease.cs" Link="KinqSplitVerifiedRelease.cs" />
+    <Compile Include="../../Tests/KinqSignedInitialCatalogueTests.cs" Link="KinqSignedInitialCatalogueTests.cs" />
+    <None Include="../../qa/fixtures/strategy-catalog-seq3.json" Link="strategy-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../updates/strategy-catalog.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Tests/ActualCatalogueSeq4Tests.cs" Link="ActualCatalogueSeq4Tests.cs" />
+    <Compile Include="../../Tests/KinqServiceDiagnosticHistoryTests.cs" Link="KinqServiceDiagnosticHistoryTests.cs" />
+    <Compile Include="../../Tests/KinqServiceDiagnosticTrendTests.cs" Link="KinqServiceDiagnosticTrendTests.cs" />
+  </ItemGroup>
+</Project>

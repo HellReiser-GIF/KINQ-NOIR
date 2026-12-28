@@ -18,10 +18,11 @@ export function ProfileDetails({ result }: { result?: CheckResult }) {
       <strong>{result.errorMessage || launchMessages[result.launchFailure]}</strong>
       <p>Причина не подтверждена. Проверьте конфликты служб, журнал защиты, карантин и целостность файлов из официального релиза.</p>
     </Callout>}
+    {result?.standard && <Callout>HTTP-коды отражают ответы серверов. Дополнительные цели не влияют на рейтинг и могут обращаться напрямую; доступность видео, голоса и UDP не подтверждается.</Callout>}
     {result?.standard && <table className="probe-data standard" aria-label="Доступность по целям">
       <thead><tr><th scope="col">Цель</th>{columns.map(key => <th scope="col" key={key}>{protocolLabels[key]}</th>)}</tr></thead>
       <tbody>{result.standard.map(row => <tr key={row.target}>
-        <th scope="row">{row.target}</th>
+        <th scope="row">{row.target}{row.isDiagnosticOnly && <small> (дополнительная цель)</small>}</th>
         {columns.map(key => {
           const sample = row.checks[key];
           return <td key={key} data-tone={sample ? verdictTones[sample.status] : 'muted'}>{standardValue(sample, key)}</td>;
