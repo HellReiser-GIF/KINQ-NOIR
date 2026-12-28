@@ -11,6 +11,8 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
     <Compile Include="../../Services/AtomicFile.cs" Link="AtomicFile.cs" />
+    <Compile Include="../../Services/KinqActionJournal.cs" Link="KinqActionJournal.cs" />
+    <Compile Include="../../Tests/KinqActionJournalTests.cs" Link="KinqActionJournalTests.cs" />
     <Compile Include="../../Services/KinqHealthProbe.cs" Link="KinqHealthProbe.cs" />
     <Compile Include="../../Services/KinqServiceDiagnostics.cs" Link="KinqServiceDiagnostics.cs" />
     <Compile Include="../../Models/ConnectivityTarget.cs" Link="ConnectivityTarget.cs" />

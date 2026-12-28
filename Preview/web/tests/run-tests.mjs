@@ -19,6 +19,7 @@ try {
       path.join(webRoot, 'src', 'service-diagnostic-trend.ts'),
       path.join(webRoot, 'src', 'probe.ts'),
       path.join(webRoot, 'src', 'navigation-search.ts'),
+      path.join(webRoot, 'src', 'action-journal.ts'),
     ],
     outdir: outDir,
     bundle: true,
@@ -30,7 +31,7 @@ try {
 
   const result = spawnSync(
     process.execPath,
-    ['--test', path.join(__dirname, 'autosave.test.mjs'), path.join(__dirname, 'service-diagnostic-trend.test.mjs'), path.join(__dirname, 'strategy-coverage.test.mjs'), path.join(__dirname, 'navigation-search.test.mjs')],
+    ['--test', path.join(__dirname, 'autosave.test.mjs'), path.join(__dirname, 'service-diagnostic-trend.test.mjs'), path.join(__dirname, 'strategy-coverage.test.mjs'), path.join(__dirname, 'navigation-search.test.mjs'), path.join(__dirname, 'action-journal.test.mjs')],
     { cwd: webRoot, stdio: 'inherit' },
   );
 

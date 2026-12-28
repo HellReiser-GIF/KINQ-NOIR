@@ -13,7 +13,30 @@ internal sealed partial class DesktopSession
     internal Action<ProcessStartInfo>? KinqStartOverride { get; set; }
     private sealed record KinqInstallUpdateRequest([property:JsonRequired] bool Confirmed);
 
+    private object GetKinqActionHistory()
+    {
+        try { return _kinqActionJournal.Read().Select(e => e.ToString()).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { throw new InvalidOperationException("Не удалось прочитать локальный журнал действий."); }
+    }
+
+    private object ClearKinqActionHistory(KinqInstallUpdateRequest request)
+    {
+        if (!request.Confirmed) throw new OperationCanceledException("Очистка не подтверждена.");
+        try { _kinqActionJournal.Clear(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { throw new InvalidOperationException("Не удалось очистить локальный журнал действий."); }
+        return new { cleared = true };
+    }
+
     private async Task<object> CheckAndDownloadKinqUpdateAsync(CancellationToken token)
+    {
+        try { return await CheckAndDownloadKinqUpdateCoreAsync(token); }
+        catch (OperationCanceledException) { _kinqActionJournal.TryAppend(KinqActionEvent.CHECK_CANCELLED); throw; }
+        catch { _kinqActionJournal.TryAppend(KinqActionEvent.CHECK_FAILED); throw; }
+    }
+
+    private async Task<object> CheckAndDownloadKinqUpdateCoreAsync(CancellationToken token)
     {
         if (_kinqStagedUpdate is { } previous) KinqWindowsUpdate.TryDelete(previous.Archive);
         _kinqStagedUpdate = null;
@@ -24,6 +47,7 @@ internal sealed partial class DesktopSession
             : await KinqWindowsUpdate.CheckAsync(token);
         if (candidate is null)
         {
+            _kinqActionJournal.TryAppend(KinqActionEvent.UPDATE_CURRENT);
             PushNotice("Установлена актуальная проверяемая версия KINQ NOIR.", "ok");
             return new { current = KinqWindowsUpdate.CurrentVersion, available = false };
         }
@@ -46,12 +70,20 @@ internal sealed partial class DesktopSession
         _kinqStagedUpdate = KinqReleaseDownloadOverride is not null
             ? await KinqReleaseDownloadOverride(candidate, dir, Report, token)
             : await KinqWindowsUpdate.DownloadAsync(candidate, dir, Report, token);
+        _kinqActionJournal.TryAppend(KinqActionEvent.UPDATE_VERIFIED);
         PushNotice($"KINQ NOIR {candidate.Version}: загрузка завершена, SHA-256 проверен.", "ok");
         return new { current = KinqWindowsUpdate.CurrentVersion, available = true, version = candidate.Version,
             size = candidate.Size, sha256 = _kinqStagedUpdate.Sha256 };
     }
 
     private async Task<object> InstallKinqUpdateAsync(KinqInstallUpdateRequest request, CancellationToken token)
+    {
+        try { return await InstallKinqUpdateCoreAsync(request, token); }
+        catch (OperationCanceledException) { _kinqActionJournal.TryAppend(KinqActionEvent.INSTALL_CANCELLED); throw; }
+        catch { _kinqActionJournal.TryAppend(KinqActionEvent.INSTALL_FAILED); throw; }
+    }
+
+    private async Task<object> InstallKinqUpdateCoreAsync(KinqInstallUpdateRequest request, CancellationToken token)
     {
         if (!request.Confirmed) throw new OperationCanceledException("Установка не подтверждена.");
         var staged = _kinqStagedUpdate ?? throw new InvalidOperationException("Сначала проверьте и загрузите обновление KINQ NOIR.");
@@ -83,6 +115,7 @@ internal sealed partial class DesktopSession
             using var next = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Не удалось открыть новую версию. Предыдущая версия остаётся активной.");
         }
+        _kinqActionJournal.TryAppend(KinqActionEvent.LAUNCH_REQUESTED);
         _kinqStagedUpdate = null;
         KinqWindowsUpdate.TryDelete(staged.Archive);
         Log($"Подготовлено обновление KINQ NOIR {staged.Release.Version}. Предыдущая сборка сохранена.");
@@ -92,7 +125,11 @@ internal sealed partial class DesktopSession
 
     private object CancelKinqUpdate()
     {
-        if (_kinqStagedUpdate is { } previous) KinqWindowsUpdate.TryDelete(previous.Archive);
+        if (_kinqStagedUpdate is { } previous)
+        {
+            KinqWindowsUpdate.TryDelete(previous.Archive);
+            _kinqActionJournal.TryAppend(KinqActionEvent.STAGED_CLEAR_REQUESTED);
+        }
         _kinqStagedUpdate = null;
         return new { cancelled = true };
     }

@@ -119,6 +119,18 @@ internal sealed partial class DesktopSession
 
     private async Task<object> CheckKinqServiceAsync(KinqServiceDiagnosticsRequest request, CancellationToken token)
     {
+        try
+        {
+            var result = await CheckKinqServiceCoreAsync(request, token);
+            _kinqActionJournal.TryAppend(KinqActionEvent.DIAGNOSTIC_COMPLETED);
+            return result;
+        }
+        catch (OperationCanceledException) { _kinqActionJournal.TryAppend(KinqActionEvent.DIAGNOSTIC_CANCELLED); throw; }
+        catch { _kinqActionJournal.TryAppend(KinqActionEvent.DIAGNOSTIC_FAILED); throw; }
+    }
+
+    private async Task<object> CheckKinqServiceCoreAsync(KinqServiceDiagnosticsRequest request, CancellationToken token)
+    {
         EnsureLiveOperation();
         _ = KinqServiceDiagnostics.Endpoints(request.Service);
         var slot = request.Slot ?? "A";

@@ -103,6 +103,7 @@ export function Profiles() {
   const [mode, setMode] = useState<Mode>(progress?.mode ?? 'connectivity');
   const [targetSet, setTargetSet] = useState('all');
   const [query, setQuery] = useState('');
+  const searchField = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState(new Set([state.activeProfile]));
   const [sort, setSort] = useState<Sort>({ field: 'name', reverse: false });
   const anchor = useRef(state.activeProfile);
@@ -227,8 +228,12 @@ export function Profiles() {
     </div>
     <section className="config-region" aria-label="Конфиги">
       <div className="table-toolbar">
-        <div className="search-field"><Search size={15} aria-hidden /><Input label="Найти профиль" type="search" value={query}
+        <div ref={searchField} className="search-field"><Search size={15} aria-hidden /><Input label="Найти профиль" type="search" value={query}
           placeholder="Найти профиль" onChange={event => setQuery(event.target.value)} /></div>
+        <Button kind="quiet" disabled={!query} onClick={() => {
+          searchField.current?.querySelector('input')?.focus();
+          setQuery('');
+        }}>Сбросить поиск</Button>
         <div className="actions profile-actions">
           <Button icon={Play} disabled={!single || !!progress || !!state.operation}
             onClick={() => dispatch({ operation: 'startZapret', payload: { profile: single!.id } })}>Запустить</Button>
