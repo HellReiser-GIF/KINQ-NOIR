@@ -1,8 +1,8 @@
 import { Activity, Globe2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Callout, Status } from '../ui/primitives';
-import { useWorkspace } from '../workspace';
-import { diagnosticStatus, trendSummary, latencyText, type TrendPoint } from '../service-diagnostic-trend';
+import { openReport, useWorkspace } from '../workspace';
+import { diagnosticStatus, trendSummary, latencyText, filterDiagnosticRows, shortDiagnosticReport, type ResultFilter, type TrendPoint } from '../service-diagnostic-trend';
 
 type Service = 'youtube' | 'discord';
 type Slot = 'A' | 'B';
@@ -26,6 +26,7 @@ export function ServiceDiagnostics() {
   const [history, setHistory] = useState<History>(empty);
   const [loading,setLoading] = useState(false);
   const [slot, setSlot] = useState<Slot>('A');
+  const [detailFilter, setDetailFilter] = useState<ResultFilter>('all');
   const [error,setError] = useState('');
   useEffect(() => {
     if (!ctx.invoke || ctx.preview) return;
@@ -69,6 +70,7 @@ export function ServiceDiagnostics() {
     setError('Проверка отменена; неполный результат не сохранён.');
   }
   const disabled = loading || !!ctx.state.operation || !!busy || ctx.preview || !ctx.invoke;
+  const shortReport = shortDiagnosticReport(history.lastFull, slot);
   return <section className="kinq-health-card" data-testid="noir-service-diagnostics">
     <div className="kinq-health-head"><div className="kinq-health-icon"><Globe2 size={22} /></div><div>
       <h2>Диагностика YouTube и Discord</h2>
@@ -80,15 +82,29 @@ export function ServiceDiagnostics() {
       <Button icon={Activity} kind="primary" disabled={disabled} onClick={() => void check('youtube')}>Проверить YouTube</Button>
       <Button icon={Activity} kind="primary" disabled={disabled} onClick={() => void check('discord')}>Проверить Discord</Button>
       {busy && <Button onClick={cancel}>Отменить</Button>}
+      <Button disabled={disabled || !shortReport} onClick={() => {
+        if (shortReport) openReport(ctx, 'Краткая обезличенная сводка', shortReport);
+      }}>Краткая сводка</Button>
     </div>
+    <p className="muted">Краткая сводка показывает только число результатов последнего полного замера выбранного слота. Перед копированием откроется предпросмотр; адреса, настройки и даты не включаются.</p>
     {busy && <p role="status">Проверяется {serviceName(busy)}…</p>}
     {error && <Callout tone="warn">{error}</Callout>}
+    <label className="kinq-health-select-label">Показать отдельные результаты
+      <select aria-label="Фильтр отдельных результатов диагностики" data-testid="diagnostic-result-filter" value={detailFilter} onChange={event => setDetailFilter(event.target.value as ResultFilter)}>
+        <option value="all">Все результаты</option>
+        <option value="successful">Успешные проверки</option>
+        <option value="attention">Требуют внимания</option>
+        <option value="skipped">Не проверено</option>
+      </select>
+    </label>
+    <p className="muted">Фильтр меняет только видимый список. Сводка, история и сохранённый обезличенный отчёт остаются полными.</p>
     {services.map(service => {
       const saved = pick(history.latest, service, slot);
       const lastSuccess = pick(history.lastSuccess, service, slot);
       const full = pick(history.lastFull, service, slot);
       const a = pick(history.lastFull,service,'A'), b = pick(history.lastFull,service,'B');
       const rows = saved?.report.rows ?? [];
+      const displayRows = filterDiagnosticRows(rows, detailFilter);
       const domain = (r: Row) => new URL(r.endpoint).hostname;
       const domains = new Set(rows.map(domain));
       const respondingDomains = new Set(rows.filter(r => r.httpStatus != null).map(domain));
@@ -101,8 +117,10 @@ export function ServiceDiagnostics() {
         {saved ? <>
           <p className="muted">{contextLabel(saved)} · {saved.isRetry ? 'Отдельный повторный замер; итоги полной проверки не изменены' : 'Полный замер'}</p>
           <p className="muted" role="status">Ответ транспорта: {respondingDomains.size}/{domains.size} доменов · Нет ответа: {rows.filter(r => diagnosticStatus(r.status).category === 'no-response').length} целей · Не проверено: {rows.filter(r => diagnosticStatus(r.status).category === 'skipped').length} целей · HTTPS 2xx/3xx: {rows.filter(r => r.status === 'ok').length}/{rows.length - wss.length} · HTTP вне 2xx/3xx: {rows.filter(r => r.status === 'http-error').length}{wss.length ? " · WSS: " + wss.filter(r => r.status === 'ws-ok').length + "/" + wss.length : ""}</p>
+          <p className="muted" role="status">Показано {displayRows.length} из {rows.length} результатов.</p>
+          {displayRows.length === 0 && <p className="muted">Нет результатов для выбранного фильтра.</p>}
           <div className="kinq-health-table" role="table" aria-label={serviceName(service) + ': отдельные проверки'}>
-            {rows.map(r => <div key={r.id} className="kinq-health-row" role="row">
+            {displayRows.map(r => <div key={r.id} className="kinq-health-row" role="row">
               <div role="cell"><strong>{r.label}</strong><small>{r.endpoint}</small></div>
               <div role="cell"><Status tone={diagnosticStatus(r.status).tone}>{diagnosticStatus(r.status).label}</Status><small>{r.detail}</small></div>
               <code role="cell">{r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс</code>

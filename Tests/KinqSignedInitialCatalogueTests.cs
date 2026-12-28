@@ -21,6 +21,7 @@ public sealed class KinqSignedInitialCatalogueTests
         Assert.Throws<InvalidDataException>(()=>KinqStrategyCatalog.Verify(bytes,KinqStrategyCatalog.TrustedSpkiBase64,3,"1.3.3"));
         Assert.Throws<InvalidDataException>(()=>KinqStrategyCatalog.Verify(bytes,KinqStrategyCatalog.TrustedSpkiBase64,0,"1.3.2"));
         Assert.Throws<InvalidDataException>(()=>KinqStrategyCatalog.Verify(bytes,KinqStrategyCatalog.TrustedSpkiBase64,0,"1.3.6"));
+        Assert.Throws<InvalidDataException>(()=>KinqStrategyCatalog.Verify(bytes,KinqStrategyCatalog.TrustedSpkiBase64,0,"1.3.7"));
         Assert.Equal(3,KinqStrategyCatalog.Verify(bytes,KinqStrategyCatalog.TrustedSpkiBase64,2,"1.3.3").Sequence);
         Assert.Equal(3,KinqStrategyCatalog.Verify(bytes,KinqStrategyCatalog.TrustedSpkiBase64,2,"1.3.4").Sequence);
         var path=Path.Combine(Path.GetTempPath(),"noir-signed-fixture-"+Guid.NewGuid()+".json");

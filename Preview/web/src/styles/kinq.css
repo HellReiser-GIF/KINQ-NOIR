@@ -112,3 +112,14 @@ h1 {font-size:34px;font-weight:750;letter-spacing:-.055em}
 .kinq-update-header p{margin:6px 0 0;font-size:12px}
 .kinq-update-card [role=status]:empty{display:none}
 .kinq-avatar{flex-shrink:0}
+
+/* Section finder remains available with a collapsed sidebar and in both themes. */
+.kinq-topbar-actions {flex-shrink:0}
+.kinq-topbar-actions .icon-button {min-width:32px;min-height:30px}
+.navigation-search {display:grid;gap:10px;min-height:0}
+.navigation-search-results {display:grid;gap:5px;max-height:min(350px,45vh);overflow:auto;padding:3px}
+.navigation-search-results .button {justify-content:flex-start;min-height:39px;text-align:left;white-space:normal}
+.navigation-search-results .button small {margin-left:auto;color:var(--muted);font-size:11px}
+.navigation-search-results .button[aria-current="page"] {border-color:var(--primary)}
+.kinq-topbar-actions .tooltip {bottom:auto;top:calc(100% + 5px)}
+.kinq-topbar-actions .kinq-local {display:flex;align-items:center;gap:6px}

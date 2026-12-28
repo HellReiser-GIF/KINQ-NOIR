@@ -32,3 +32,44 @@ export function latencyText(p: TrendPoint) {
   if (p.medianResponseMs == null || p.timedResponses === 0) return 'Нет измерений';
   return `${p.medianResponseMs.toLocaleString('ru-RU', {maximumFractionDigits:1})} мс (${p.timedResponses} ответов)`;
 }
+
+/** Presentation only: never affects the stored report, retry set, or probe targets. */
+export type ResultFilter = 'all' | 'successful' | 'attention' | 'skipped';
+export function filterDiagnosticRows<T extends {status: string}>(rows: readonly T[], filter: ResultFilter): T[] {
+  return rows.filter(row => {
+    const category = diagnosticStatus(row.status).category;
+    const success = row.status === 'ok' || row.status === 'ws-ok';
+    switch (filter) {
+      case 'successful': return success;
+      case 'skipped': return category === 'skipped';
+      case 'attention': return !success && category !== 'skipped';
+      default: return true;
+    }
+  });
+}
+
+/** A small, intentionally redacted report built only from counts in the last full check. */
+type SummaryRow = { status: string; httpStatus?: number | null };
+type FullReport = { slot: 'A' | 'B'; isRetry: boolean; report: { service: 'youtube' | 'discord'; rows: readonly SummaryRow[] } };
+export function shortDiagnosticReport(records: readonly FullReport[], slot: 'A' | 'B'): string | null {
+  const relevant = records.filter(record => record.slot === slot && !record.isRetry);
+  const lines: string[] = [];
+  for (const service of ['youtube', 'discord'] as const) {
+    const record = relevant.find(r => r.report.service === service);
+    const name = service === 'youtube' ? 'YouTube' : 'Discord';
+    if (!record || record.report.rows.length === 0) {
+      lines.push(name + ': полного замера нет');
+      continue;
+    }
+    const rows = record.report.rows;
+    const skipped = rows.filter(r => diagnosticStatus(r.status).category === 'skipped').length;
+    const responses = rows.filter(r => diagnosticStatus(r.status).category !== 'skipped'
+      && Number.isInteger(r.httpStatus) && r.httpStatus! >= 100 && r.httpStatus! <= 599).length;
+    const success = rows.filter(r => r.status === 'ok' || r.status === 'ws-ok').length;
+    lines.push(name + ': целей ' + rows.length + '; ответов ' + responses + '; успешных проверок ' + success
+      + '; без ответа ' + (rows.length - skipped - responses) + '; не проверено ' + skipped);
+  }
+  if (!relevant.some(r => ['youtube','discord'].includes(r.report.service) && r.report.rows.length > 0)) return null;
+  return ['KINQ NOIR — краткая сводка · слот ' + (slot === 'B' ? 'B' : 'A'), ...lines,
+    'Только последние полные замеры. Вход, видео и голос не проверялись.'].join('\n');
+}
