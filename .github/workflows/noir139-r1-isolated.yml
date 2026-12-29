@@ -1,0 +1,102 @@
+name: Windows 1.3.9 R1 isolated patch QA (not release)
+on:
+  push:
+    branches: [qa/1.3.9-r1-native]
+    paths: ['.github/workflows/noir139-r1-isolated.yml']
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Materialize exact reviewed R1 candidate (CI-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.autocrlf false
+          git checkout-index --force --all
+          git merge-base --is-ancestor 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD
+          expected=$(printf '%s\n' '.github/workflows/noir139-r1-isolated.yml' 'windows-1.3.9-R1-integrated.patch' | sort)
+          actual=$(git diff --name-only 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD | sort)
+          test "$actual" = "$expected"
+          echo '0cb86bf1f753efa85259728f63dcc14e4921bb5f2fe1eaae2ba5f0718427f76c  windows-1.3.9-R1-integrated.patch' | sha256sum -c -
+          git apply --check --index windows-1.3.9-R1-integrated.patch
+          git apply --index windows-1.3.9-R1-integrated.patch
+          test "$(git diff --cached --name-only | wc -l)" -eq 16
+          git diff --cached --check
+          git diff --cached --stat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Web interface tests
+        working-directory: Preview/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+      - name: Static catalog generator fixtures
+        shell: pwsh
+        run: ./qa/windows-catalog-generator-tests.ps1
+      - name: Native Windows tests
+        run: dotnet test Tests/ZapretManager.Tests.csproj -c Release --logger "trx;LogFileName=windows-tests.trx" --results-directory qa-results
+      - name: Upload source test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-source-test-results
+          path: qa-results
+          if-no-files-found: warn
+  package-and-smoke:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Materialize exact reviewed R1 candidate (CI-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.autocrlf false
+          git checkout-index --force --all
+          git merge-base --is-ancestor 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD
+          expected=$(printf '%s\n' '.github/workflows/noir139-r1-isolated.yml' 'windows-1.3.9-R1-integrated.patch' | sort)
+          actual=$(git diff --name-only 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD | sort)
+          test "$actual" = "$expected"
+          echo '0cb86bf1f753efa85259728f63dcc14e4921bb5f2fe1eaae2ba5f0718427f76c  windows-1.3.9-R1-integrated.patch' | sha256sum -c -
+          git apply --check --index windows-1.3.9-R1-integrated.patch
+          git apply --index windows-1.3.9-R1-integrated.patch
+          test "$(git diff --cached --name-only | wc -l)" -eq 16
+          git diff --cached --check
+          git diff --cached --stat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build candidate from current sources and verified original engine
+        shell: pwsh
+        run: ./qa/windows-package-candidate.ps1
+      - name: Test candidate ZIP, full verified strategy pack, driver and actual UI
+        shell: pwsh
+        run: ./qa/windows-release-smoke.ps1
+      - name: Upload QA results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-candidate-qa
+          path: qa-results
+          if-no-files-found: warn
+      - name: Upload tested candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-r1-patch-qa-NOT-FOR-RELEASE
+          path: candidate-dist
