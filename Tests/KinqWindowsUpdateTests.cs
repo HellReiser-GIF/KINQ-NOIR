@@ -68,7 +68,7 @@ public sealed class KinqWindowsUpdateTests : IDisposable
     public void StaticCatalogDistinguishesVerifiedEmptyAndUpToDateFromAvailable()
     {
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.3.2"));
-        Assert.Equal("1.3.7", KinqWindowsUpdate.CurrentVersion);
+        Assert.Equal("1.3.8", KinqWindowsUpdate.CurrentVersion);
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.5"), KinqWindowsUpdate.CurrentVersion));
         Assert.Equal(KinqWindowsUpdate.CurrentVersion, DesktopSession.GetManagerDisplayVersion());
         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.4"), "1.3.5"));
@@ -223,6 +223,30 @@ public sealed class KinqWindowsUpdateTests : IDisposable
                 JsonSerializer.SerializeToElement(new { confirmed }),CancellationToken.None));
         Assert.False(prepared); Assert.False(started); Assert.False(shutdown);
         Assert.True(File.Exists(archive));
+        Assert.Equal(new[]{KinqActionEvent.INSTALL_CANCELLED,KinqActionEvent.INSTALL_CANCELLED,KinqActionEvent.UPDATE_VERIFIED},
+            new KinqActionJournal(_root).Read());
+    }
+
+    [Fact]
+    public async Task UpdateHistoryRecordsActualOutcomesWithoutRawErrorsAndRequiresClearConfirmation()
+    {
+        Directory.CreateDirectory(_root);
+        var session = new DesktopSession(new AppSettingsService(_root), isolated:true);
+        var empty = JsonSerializer.SerializeToElement(new {});
+        session.KinqReleaseCheckOverride = _ => Task.FromResult<KinqWindowsUpdate.Candidate?>(null);
+        await session.ExecuteAsync("kinqCheckUpdate", empty, CancellationToken.None);
+        session.KinqReleaseCheckOverride = _ => throw new InvalidDataException("PRIVATE_FIXTURE_SECRET");
+        await Assert.ThrowsAsync<InvalidDataException>(() => session.ExecuteAsync("kinqCheckUpdate", empty, CancellationToken.None));
+        session.KinqReleaseCheckOverride = _ => throw new OperationCanceledException();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => session.ExecuteAsync("kinqCheckUpdate", empty, CancellationToken.None));
+        Assert.Equal(new[]{"CHECK_CANCELLED","CHECK_FAILED","UPDATE_CURRENT"},
+            Assert.IsType<string[]>(await session.ExecuteAsync("kinqActionHistoryGet", empty, CancellationToken.None)));
+        Assert.DoesNotContain("PRIVATE_FIXTURE_SECRET", File.ReadAllText(Path.Combine(_root,"noir-action-journal-v1.txt")));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => session.ExecuteAsync("kinqActionHistoryClear",
+            JsonSerializer.SerializeToElement(new { confirmed=false }), CancellationToken.None));
+        Assert.Equal(3,new KinqActionJournal(_root).Read().Length);
+        await session.ExecuteAsync("kinqActionHistoryClear", JsonSerializer.SerializeToElement(new { confirmed=true }), CancellationToken.None);
+        Assert.Empty(new KinqActionJournal(_root).Read());
     }
 
     [Fact]
@@ -249,5 +273,6 @@ public sealed class KinqWindowsUpdateTests : IDisposable
         Assert.Contains(launched.ArgumentList,a=>a.StartsWith("--kinq-wait-for-pid="));
         Assert.Contains("--settings-directory="+_root, launched.ArgumentList);
         Assert.False(File.Exists(archive));
+        Assert.Equal(new[]{KinqActionEvent.LAUNCH_REQUESTED,KinqActionEvent.UPDATE_VERIFIED},new KinqActionJournal(_root).Read());
     }
 }

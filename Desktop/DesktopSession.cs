@@ -25,6 +25,7 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
     private readonly ManagerUpdateService _managerUpdates = new(appDataRoot: isolated ? settingsService.SettingsDirectory : null);
     private readonly ComponentStateService _stateService = new();
     private readonly ProbeHistoryService _probeHistory = new(settingsService.SettingsDirectory);
+    private readonly KinqActionJournal _kinqActionJournal = new(settingsService.SettingsDirectory);
     private readonly UpdateStateCacheService _updateCache = new(settingsService.SettingsDirectory);
     private readonly List<DiagnosticCheck> _checks = [];
     private readonly object _diagnosticsGate = new();
@@ -420,6 +421,8 @@ internal sealed partial class DesktopSession(AppSettingsService settingsService,
             case "kinqCheckUpdate": Read<Empty>(payload); return await CheckAndDownloadKinqUpdateAsync(token);
             case "kinqInstallUpdate": return await InstallKinqUpdateAsync(Read<KinqInstallUpdateRequest>(payload), token);
             case "kinqCancelUpdate": Read<Empty>(payload); return CancelKinqUpdate();
+            case "kinqActionHistoryGet": Read<Empty>(payload); return GetKinqActionHistory();
+            case "kinqActionHistoryClear": return ClearKinqActionHistory(Read<KinqInstallUpdateRequest>(payload));
             case "strategyCatalogStatus": Read<Empty>(payload); return StrategyCatalogStatus();
             case "strategyCatalogCheck": Read<Empty>(payload); return await CheckStrategyCatalog(token);
             case "strategyCatalogApply": return ApplyStrategyCatalog(Read<CatalogConfirm>(payload),token);

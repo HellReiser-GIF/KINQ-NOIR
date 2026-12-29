@@ -86,6 +86,8 @@ export interface Operations {
   kinqCheckUpdate: Record<string, never>;
   kinqInstallUpdate: { confirmed: boolean };
   kinqCancelUpdate: Record<string, never>;
+  kinqActionHistoryGet: Record<string, never>;
+  kinqActionHistoryClear: { confirmed: boolean };
   strategyCatalogStatus: Record<string, never>;
   strategyCatalogCheck: Record<string, never>;
   strategyCatalogCancel: Record<string, never>;

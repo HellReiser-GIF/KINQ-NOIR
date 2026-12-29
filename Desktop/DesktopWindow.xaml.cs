@@ -518,7 +518,7 @@ public partial class DesktopWindow : Window
         var nonBlocking = serializedSettings || operation is
             "loadZapretReleases" or "readList" or "openList" or "readListChunk" or "checkListStatus" or
             "openListInNotepad" or "beginSaveList" or "appendSaveListChunk" or "readTelegramLog" or
-            "readLicenses" or "openFolder" or "openTelegramLink" or "kinqGameStatus" or "kinqMemoryGet" or "kinqHealthGet" or "kinqServiceDiagnosticsGet";
+            "readLicenses" or "openFolder" or "openTelegramLink" or "kinqActionHistoryGet" or "kinqGameStatus" or "kinqMemoryGet" or "kinqHealthGet" or "kinqServiceDiagnosticsGet";
         if ((!nonBlocking && _activeOperation is not null) || _requests.Count >= 12)
         {
             Send(web, new Response("response", id, false, null, "Дождитесь завершения текущей операции."));

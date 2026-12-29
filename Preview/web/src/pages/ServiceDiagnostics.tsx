@@ -1,6 +1,7 @@
 import { Activity, Globe2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Callout, Status } from '../ui/primitives';
+import { ActionHistoryButton } from '../ui/ActionHistoryButton';
 import { openReport, useWorkspace } from '../workspace';
 import { diagnosticStatus, trendSummary, latencyText, filterDiagnosticRows, shortDiagnosticReport, type ResultFilter, type TrendPoint } from '../service-diagnostic-trend';
 
@@ -85,6 +86,7 @@ export function ServiceDiagnostics() {
       <Button disabled={disabled || !shortReport} onClick={() => {
         if (shortReport) openReport(ctx, 'Краткая обезличенная сводка', shortReport);
       }}>Краткая сводка</Button>
+      <ActionHistoryButton disabled={disabled}/>
     </div>
     <p className="muted">Краткая сводка показывает только число результатов последнего полного замера выбранного слота. Перед копированием откроется предпросмотр; адреса, настройки и даты не включаются.</p>
     {busy && <p role="status">Проверяется {serviceName(busy)}…</p>}
