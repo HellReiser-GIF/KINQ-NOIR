@@ -9,7 +9,7 @@ type UpdateResult = {
 
 export function KinqUpdate() {
   const ctx = useWorkspace();
-  const version = ctx.state.components.manager.installed || '1.3.6';
+  const version = ctx.state.components.manager.installed || '1.3.7';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,12 +84,14 @@ export function KinqUpdate() {
       {!busy && removed && <p className="muted">Загруженное обновление удалено. Установленная версия не изменилась.</p>}
       {checkedAt && <p className="muted">Последняя проверка в этом окне: {checkedAt.toLocaleString('ru-RU')}</p>}
     </div>
-    {!ctx.preview && version === '1.3.6' && <details className="kinq-candidate-changelog">
-      <summary>Изменения локального кандидата 1.3.6</summary>
+    {!ctx.preview && version === '1.3.7' && <details className="kinq-candidate-changelog">
+      <summary>Изменения версии 1.3.7</summary>
       <ul><li>История полных ручных проверок с количеством ответов, пропусков и измеренным временем.</li>
         <li>Более понятные состояния диагностики, таблица и визуальные полосы наблюдений.</li>
-        <li>Уточнение состояния обновления, времени проверки и проверенной суммы загруженного архива.</li></ul>
-      <p className="muted">Это кандидат для проверки, не опубликованный стабильный релиз. Перед выпуском необходим совместимый подписанный каталог и проверка на Windows.</p>
+        <li>Уточнение состояния обновления, времени проверки и проверенной суммы загруженного архива.</li>
+        <li>Расширенные проверки YouTube и Discord, раздельные счётчики результатов и ответов.</li>
+        <li>Фильтры измерений и быстрый поиск по разделам приложения.</li></ul>
+      <p className="muted">Ответы проверенных узлов не гарантируют работу воспроизведения видео или голосового чата.</p>
     </details>}
     {error && <div role="alert" data-testid="kinq-update-error"><Callout tone="error"><strong>Ошибка обновления</strong><p>{error}</p></Callout></div>}
     {!busy && result?.available && <div className="actions">

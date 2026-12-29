@@ -1,5 +1,5 @@
 import {
-  Activity, Box, CircleHelp, FlaskConical, Gauge, Globe2, ListFilter, Send, Settings2, Zap, Split, Network as NetworkIcon, Gamepad2, HeartPulse,
+  Activity, Box, CircleHelp, FlaskConical, Gauge, Globe2, ListFilter, Send, Settings2, Zap, Split, Network as NetworkIcon, Gamepad2, HeartPulse, Search,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FlushController } from './autosave-core';
@@ -16,6 +16,7 @@ import { Profiles } from './pages/Profiles';
 import { about, Settings } from './pages/Settings';
 import { Telegram } from './pages/Telegram';
 import { Dialog } from './ui/Dialog';
+import { NavigationSearch } from './ui/NavigationSearch';
 import type { DialogSpec } from './ui/Dialog';
 import { Button, IconButton, Status } from './ui/primitives';
 import { ScrollArea } from './ui/ScrollArea';
@@ -27,17 +28,17 @@ import { KinqGame } from './pages/KinqGame';
 import { KinqHealth } from './pages/KinqHealth';
 
 const navigation = [
-  { id: 'overview', label: 'Обзор', icon: Gauge, screen: Overview },
-  { id: 'profiles', label: 'Стратегии', icon: ListFilter, screen: Profiles },
-  { id: 'split', label: 'Smart Split', icon: Split, screen: KinqSplit },
-  { id: 'memory', label: 'Память сетей', icon: NetworkIcon, screen: KinqMemory },
-  { id: 'game', label: 'Игровая защита', icon: Gamepad2, screen: KinqGame },
-  { id: 'health', label: 'Контроль и откат', icon: HeartPulse, screen: KinqHealth },
-  { id: 'telegram', label: 'Telegram', icon: Send, screen: Telegram },
-  { id: 'network', label: 'Сеть', icon: Globe2, screen: Network },
-  { id: 'components', label: 'Компоненты', icon: Box, screen: Components },
-  { id: 'diagnostics', label: 'Диагностика', icon: Activity, screen: Diagnostics },
-  { id: 'settings', label: 'Настройки', icon: Settings2, screen: Settings },
+  { id: 'overview', label: 'Обзор', keywords: 'главная состояние старт статус', icon: Gauge, screen: Overview },
+  { id: 'profiles', label: 'Стратегии', keywords: 'профили проверка выбор', icon: ListFilter, screen: Profiles },
+  { id: 'split', label: 'Smart Split', keywords: 'раздельный список домены', icon: Split, screen: KinqSplit },
+  { id: 'memory', label: 'Память сетей', keywords: 'сохраненные профили история', icon: NetworkIcon, screen: KinqMemory },
+  { id: 'game', label: 'Игровая защита', keywords: 'игра игровой режим game guard', icon: Gamepad2, screen: KinqGame },
+  { id: 'health', label: 'Контроль и откат', keywords: 'восстановление сброс здоровье', icon: HeartPulse, screen: KinqHealth },
+  { id: 'telegram', label: 'Telegram', keywords: 'телеграм прокси', icon: Send, screen: Telegram },
+  { id: 'network', label: 'Сеть', keywords: 'интернет dns адаптер', icon: Globe2, screen: Network },
+  { id: 'components', label: 'Компоненты', keywords: 'обновление обновления версия установка каталог', icon: Box, screen: Components },
+  { id: 'diagnostics', label: 'Диагностика', keywords: 'отчет ошибки youtube discord ютуб дискорд', icon: Activity, screen: Diagnostics },
+  { id: 'settings', label: 'Настройки', keywords: 'тема автозапуск трей параметры обновления', icon: Settings2, screen: Settings },
 ] as const;
 
 const scenarios: { value: Scenario; label: string }[] = [
@@ -273,6 +274,16 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
     })();
   }
 
+  function openNavigationSearch() {
+    if (sheet || document.querySelector('dialog[open]')) return;
+    setSheet({
+      title: 'Быстрый переход',
+      description: 'Поиск по названиям и функциям разделов. Enter открывает единственный результат.',
+      body: close => <NavigationSearch entries={navigation} current={page}
+        onChoose={next => { close(); switchPage(next); }} />,
+    });
+  }
+
   function switchScenario(next: Scenario) {
     const load = () => {
       adapter.loadScenario?.(next);
@@ -325,11 +336,11 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
           <Select label="Демо-сценарий" className="scenario-select" value={state.scenario} options={scenarios}
             onChange={value => switchScenario(value as Scenario)} /></>}
           <div className="kinq-owner"><svg className="kinq-avatar" role="img" aria-label="Логотип KINQ NOIR" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#14111e"/><path d="M128 19 223 73V183L128 237 33 183V73Z" fill="#281d45" stroke="#bda7ff" strokeWidth="6"/><path d="M83 183V73h22l69 110h-25l-44-71v71Z" fill="#d5c7ff"/><path d="M174 73v68l-22-35V73Z" fill="#d5c7ff"/></svg><div><strong>KINQ</strong><small>PUBLIC EDITION</small></div></div>
-          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.3.6'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
+          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.3.7'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
         </div>
       </aside>
       <div className="workspace">
-        <div className="kinq-topbar"><div><span>NETWORK CONTROL</span><i/> <strong>{active.label}</strong></div><div className="kinq-local"><i/> ЛОКАЛЬНОЕ УПРАВЛЕНИЕ</div></div>
+        <div className="kinq-topbar"><div><span>NETWORK CONTROL</span><i/> <strong>{active.label}</strong></div><div className="kinq-topbar-actions"><IconButton label="Найти раздел" icon={Search} onClick={openNavigationSearch} kind="quiet" /><div className="kinq-local"><i/> ЛОКАЛЬНОЕ УПРАВЛЕНИЕ</div></div></div>
         <main key={`${page}/${reset}/${buildKey ?? ''}`} className={page === 'profiles' ? 'main table-main' : 'main scroll-main'}>
           {page === 'profiles' ? <Screen /> : <ScrollArea label={active.label} className="page-scroll"><Screen /></ScrollArea>}
         </main>
