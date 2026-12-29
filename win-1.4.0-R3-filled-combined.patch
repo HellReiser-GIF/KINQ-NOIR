@@ -1,0 +1,2413 @@
+diff --git a/.gitattributes b/.gitattributes
+index 7ef8ec2..5d64dc0 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -1,3 +1,4 @@
+ # Signed catalog bytes must remain unchanged on every OS.
+ updates/strategy-catalog.json -text
+ qa/fixtures/strategy-catalog-seq3.json -text
++qa/fixtures/strategy-catalog-seq4.json -text
+diff --git a/.github/workflows/windows-candidate.yml b/.github/workflows/windows-candidate.yml
+index 908da45..f62037e 100644
+--- a/.github/workflows/windows-candidate.yml
++++ b/.github/workflows/windows-candidate.yml
+@@ -1,7 +1,7 @@
+-name: Windows 1.3.8 candidate build and QA
++name: Windows 1.3.9 candidate build and QA
+ on:
+   push:
+-    branches: [qa/windows-1.2-rc, release-prep/windows-1.3.2, release-prep/windows-1.3.3, feature/expanded-service-diagnostics, release-prep/windows-1.3.5, release-prep/windows-1.3.8]
++    branches: [qa/windows-1.2-rc, release-prep/windows-1.3.2, release-prep/windows-1.3.3, feature/expanded-service-diagnostics, release-prep/windows-1.3.5, release-prep/windows-1.3.8, release-prep/windows-1.3.9]
+   workflow_dispatch:
+ permissions:
+   contents: read
+@@ -17,6 +17,8 @@ jobs:
+       - uses: actions/setup-dotnet@v4
+         with:
+           dotnet-version: '10.0.x'
++      - name: Isolated journal test harness fixtures
++        run: node --test qa/windows-journal-check.test.mjs
+       - name: Web interface tests
+         working-directory: Preview/web
+         run: |
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7ad196f..ab9e698 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,18 @@
+ 
+ Статус на 29.12.2026: 1.3.8 — последний публичный стабильный выпуск. 1.3.6 и 1.3.7 также опубликованы. Все три номера синхронизированы для Windows, Android и Android TV.
+ 
++## 1.4.0 — заготовка R2 (только исходники, не для установки)
++
++- В диагностике счётчики фильтров успешных проверок, требующих внимания и непроверенных целей вычисляются по последним сохранённым отдельным результатам выбранного слота YouTube и Discord, включая повторные замеры. Отдельно показано отсутствие сохранённых результатов; один шаг сбрасывает видимый фильтр без изменения истории, экспорта и маршрута.
++- В сравнении исходных полных замеров A/B показаны цели с успехом только в B, только в A, в обоих или ни в одном; пропуски и неизвестные результаты отделены. Сравнение требует одинакового набора целей, без повторных замеров. Это наблюдения, не рейтинг профилей.
++- Метаданные сборки оставлены на 1.3.9 до отдельной интеграции и проверок версии 1.4.0. Это не готовый выпуск и не доказательство работы видео/голоса.
++
++## 1.3.9 — предварительный кандидат R1 (не опубликован)
++
++- В локальном журнале действий фильтры «Все», «Обновления», «Диагностика» с количеством записей и отдельным пустым состоянием. Сохраняются порядок, повторы и локальная ограниченная история; выбор фильтра ничего не изменяет и не вызывает сетевых запросов.
++- Очистка после явного подтверждения по-прежнему удаляет весь локальный журнал. Формат хранения, сетевые стратегии и проверка подписей не изменены.
++- Согласованные метаданные кандидата 1.3.9; стабильные каталоги загрузки продолжают указывать 1.3.8. До выпуска обязательны полный CI, проверка обновления с 1.3.8 и новый совместимый подписанный каталог стратегий. Фактический новый релиз пока отсутствует.
++
+ ## 1.3.8 — стабильный выпуск
+ Опубликован: 2026-12-29T03:18:08Z · [GitHub Release](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.3.8)
+ 
+diff --git a/Preview/web/src/App.tsx b/Preview/web/src/App.tsx
+index 408d941..0dc6779 100644
+--- a/Preview/web/src/App.tsx
++++ b/Preview/web/src/App.tsx
+@@ -336,7 +336,7 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
+           <Select label="Демо-сценарий" className="scenario-select" value={state.scenario} options={scenarios}
+             onChange={value => switchScenario(value as Scenario)} /></>}
+           <div className="kinq-owner"><svg className="kinq-avatar" role="img" aria-label="Логотип KINQ NOIR" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#14111e"/><path d="M128 19 223 73V183L128 237 33 183V73Z" fill="#281d45" stroke="#bda7ff" strokeWidth="6"/><path d="M83 183V73h22l69 110h-25l-44-71v71Z" fill="#d5c7ff"/><path d="M174 73v68l-22-35V73Z" fill="#d5c7ff"/></svg><div><strong>KINQ</strong><small>PUBLIC EDITION</small></div></div>
+-          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.3.8'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
++          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '—'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
+         </div>
+       </aside>
+       <div className="workspace">
+diff --git a/Preview/web/src/action-journal.ts b/Preview/web/src/action-journal.ts
+index 1a42004..3a44e57 100644
+--- a/Preview/web/src/action-journal.ts
++++ b/Preview/web/src/action-journal.ts
+@@ -12,8 +12,17 @@ const labels: Readonly<Record<string, string>> = Object.freeze({
+   DIAGNOSTIC_FAILED: 'Диагностика не завершена',
+   DIAGNOSTIC_CANCELLED: 'Диагностика отменена',
+ });
+-export function actionHistoryLabels(value: unknown): string[] | null {
++export type ActionHistoryCategory = 'all' | 'updates' | 'diagnostics';
++export type ActionHistoryRow = { label: string; category: Exclude<ActionHistoryCategory, 'all'> };
++const diagnosticCodes = new Set(['DIAGNOSTIC_COMPLETED', 'DIAGNOSTIC_FAILED', 'DIAGNOSTIC_CANCELLED']);
++export function actionHistoryRows(value: unknown): ActionHistoryRow[] | null {
+   if (!Array.isArray(value) || value.length > 24) return null;
+   if (!value.every(x => typeof x === 'string' && Object.hasOwn(labels, x))) return null;
+-  return value.map(x => labels[x]);
++  return value.map(x => ({ label: labels[x], category: diagnosticCodes.has(x) ? 'diagnostics' : 'updates' }));
++}
++export function filterActionHistory(rows: readonly ActionHistoryRow[], category: ActionHistoryCategory): ActionHistoryRow[] {
++  return rows.filter(row => category === 'all' || row.category === category);
++}
++export function actionHistoryLabels(value: unknown): string[] | null {
++  return actionHistoryRows(value)?.map(row => row.label) ?? null;
+ }
+diff --git a/Preview/web/src/pages/KinqUpdate.tsx b/Preview/web/src/pages/KinqUpdate.tsx
+index d6cc7a7..3ab2b38 100644
+--- a/Preview/web/src/pages/KinqUpdate.tsx
++++ b/Preview/web/src/pages/KinqUpdate.tsx
+@@ -10,7 +10,7 @@ type UpdateResult = {
+ 
+ export function KinqUpdate() {
+   const ctx = useWorkspace();
+-  const version = ctx.state.components.manager.installed || '1.3.8';
++  const version = ctx.state.components.manager.installed || '—';
+   const [busy, setBusy] = useState(false);
+   const [result, setResult] = useState<UpdateResult | null>(null);
+   const [error, setError] = useState<string | null>(null);
+@@ -85,14 +85,11 @@ export function KinqUpdate() {
+       {!busy && removed && <p className="muted">Загруженное обновление удалено. Установленная версия не изменилась.</p>}
+       {checkedAt && <p className="muted">Последняя проверка в этом окне: {checkedAt.toLocaleString('ru-RU')}</p>}
+     </div>
+-    {!ctx.preview && version === '1.3.8' && <details className="kinq-candidate-changelog">
+-      <summary>Изменения версии 1.3.8</summary>
+-      <ul><li>История полных ручных проверок с количеством ответов, пропусков и измеренным временем.</li>
+-        <li>Более понятные состояния диагностики, таблица и визуальные полосы наблюдений.</li>
+-        <li>Уточнение состояния обновления, времени проверки и проверенной суммы загруженного архива.</li>
+-        <li>Расширенные проверки YouTube и Discord, раздельные счётчики результатов и ответов.</li>
+-        <li>Фильтры измерений и быстрый поиск по разделам приложения.</li>
+-        <li>Локальный журнал результатов обновлений и ручной диагностики.</li></ul>
++    {!ctx.preview && version === '1.3.9' && <details className="kinq-candidate-changelog">
++      <summary>Изменения версии 1.3.9</summary>
++      <ul><li>В журнале действий фильтры по обновлениям и диагностике: количество записей видно сразу.</li>
++        <li>Выбор категории сохраняет исходные записи и не запускает проверку сети.</li>
++        <li>Очистка всего журнала по-прежнему требует подтверждения.</li></ul>
+       <p className="muted">Ответы проверенных узлов не гарантируют работу воспроизведения видео или голосового чата.</p>
+     </details>}
+     <ActionHistoryButton disabled={busy} />
+diff --git a/Preview/web/src/pages/ServiceDiagnostics.tsx b/Preview/web/src/pages/ServiceDiagnostics.tsx
+index 6ed3231..87dd3d2 100644
+--- a/Preview/web/src/pages/ServiceDiagnostics.tsx
++++ b/Preview/web/src/pages/ServiceDiagnostics.tsx
+@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { Button, Callout, Status } from '../ui/primitives';
+ import { ActionHistoryButton } from '../ui/ActionHistoryButton';
+ import { openReport, useWorkspace } from '../workspace';
+-import { diagnosticStatus, trendSummary, latencyText, filterDiagnosticRows, shortDiagnosticReport, type ResultFilter, type TrendPoint } from '../service-diagnostic-trend';
++import { diagnosticStatus, trendSummary, latencyText, filterDiagnosticRows, latestFilterCounts, compareTargetOutcomes, shortDiagnosticReport, type ResultFilter, type TrendPoint } from '../service-diagnostic-trend';
+ 
+ type Service = 'youtube' | 'discord';
+ type Slot = 'A' | 'B';
+@@ -28,6 +28,7 @@ export function ServiceDiagnostics() {
+   const [loading,setLoading] = useState(false);
+   const [slot, setSlot] = useState<Slot>('A');
+   const [detailFilter, setDetailFilter] = useState<ResultFilter>('all');
++  const detailFilterSelect = useRef<HTMLSelectElement | null>(null);
+   const [error,setError] = useState('');
+   useEffect(() => {
+     if (!ctx.invoke || ctx.preview) return;
+@@ -72,6 +73,8 @@ export function ServiceDiagnostics() {
+   }
+   const disabled = loading || !!ctx.state.operation || !!busy || ctx.preview || !ctx.invoke;
+   const shortReport = shortDiagnosticReport(history.lastFull, slot);
++  const counts = latestFilterCounts(history.latest, slot);
++  const filterCount = (kind: ResultFilter) => counts ? ` (${counts[kind]})` : '';
+   return <section className="kinq-health-card" data-testid="noir-service-diagnostics">
+     <div className="kinq-health-head"><div className="kinq-health-icon"><Globe2 size={22} /></div><div>
+       <h2>Диагностика YouTube и Discord</h2>
+@@ -92,19 +95,27 @@ export function ServiceDiagnostics() {
+     {busy && <p role="status">Проверяется {serviceName(busy)}…</p>}
+     {error && <Callout tone="warn">{error}</Callout>}
+     <label className="kinq-health-select-label">Показать отдельные результаты
+-      <select aria-label="Фильтр отдельных результатов диагностики" data-testid="diagnostic-result-filter" value={detailFilter} onChange={event => setDetailFilter(event.target.value as ResultFilter)}>
+-        <option value="all">Все результаты</option>
+-        <option value="successful">Успешные проверки</option>
+-        <option value="attention">Требуют внимания</option>
+-        <option value="skipped">Не проверено</option>
++      <select ref={detailFilterSelect} aria-label="Фильтр отдельных результатов диагностики" data-testid="diagnostic-result-filter" value={detailFilter} onChange={event => setDetailFilter(event.target.value as ResultFilter)}>
++        <option value="all">Все результаты{filterCount('all')}</option>
++        <option value="successful">Успешные проверки{filterCount('successful')}</option>
++        <option value="attention">Требуют внимания{filterCount('attention')}</option>
++        <option value="skipped">Не проверено{filterCount('skipped')}</option>
+       </select>
+     </label>
+-    <p className="muted">Фильтр меняет только видимый список. Сводка, история и сохранённый обезличенный отчёт остаются полными.</p>
++    <p className="muted" role="status" data-testid="diagnostic-filter-counts">{loading
++      ? 'Чтение сохранённых результатов…'
++      : counts
++        ? `Слот ${slot}, последние результаты YouTube и Discord: показано ${counts[detailFilter]} из ${counts.all}.`
++        : `Слот ${slot}: сохранённых отдельных результатов пока нет.`}</p>
++    {detailFilter !== 'all' && <Button kind="quiet" onClick={() => { detailFilterSelect.current?.focus(); setDetailFilter('all'); }}>Сбросить фильтр результатов</Button>}
++    <p className="muted">Числа относятся к последним сохранённым отдельным результатам выбранного слота, в том числе повторным, а не ко всей истории или всем целям. Фильтр меняет только видимый список. Сводка, история и сохранённый обезличенный отчёт остаются полными.</p>
+     {services.map(service => {
+       const saved = pick(history.latest, service, slot);
+       const lastSuccess = pick(history.lastSuccess, service, slot);
+       const full = pick(history.lastFull, service, slot);
+       const a = pick(history.lastFull,service,'A'), b = pick(history.lastFull,service,'B');
++      const comparison = a && b && !a.isRetry && !b.isRetry && history.comparable[service]
++        ? compareTargetOutcomes(a.report.rows, b.report.rows) : null;
+       const rows = saved?.report.rows ?? [];
+       const displayRows = filterDiagnosticRows(rows, detailFilter);
+       const domain = (r: Row) => new URL(r.endpoint).hostname;
+@@ -172,11 +183,16 @@ export function ServiceDiagnostics() {
+           <div><strong>Сравнение полных замеров A / B</strong>
+             <p>A: {contextLabel(a)} · {time(a)} · {responses(a)}/{a.report.rows.length} ответов</p>
+             <p>B: {contextLabel(b)} · {time(b)} · {responses(b)}/{b.report.rows.length} ответов</p>
+-            {history.comparable[service] ? <p>Разница ответов B − A: {responses(b)-responses(a)}. Разные подтверждённые профили менеджера одной установки и режима; состояние сети могло измениться.</p> : <p>Не сравниваем разницу: нужны два полных замера с различными подтверждёнными профилями одной установки и режима.</p>}
+-          </div><Status tone={history.comparable[service] ? 'ok' : 'warn'}>{history.comparable[service] ? 'Два профиля' : 'Недостаточно данных'}</Status>
++            {comparison ? <p>Разница ответов B − A: {responses(b)-responses(a)}. Разные подтверждённые профили менеджера одной установки и режима; состояние сети могло измениться.</p> : <p>Не сравниваем разницу: нужны одинаковые цели в двух полных замерах с различными подтверждёнными профилями одной установки и режима.</p>}
++          {comparison && <div data-testid={'service-outcome-comparison-'+service}>
++              <p>Успех в B, но не в A: {comparison.counts.gained} · успех в A, но не в B: {comparison.counts.lost}</p>
++              <p>Успех в обоих: {comparison.counts.bothSuccessful} · без успеха в обоих: {comparison.counts.neitherSuccessful} · не сравниваются: {comparison.counts.notComparable}</p>
++              <p className="muted">Успех: HTTPS 2xx/3xx или WSS Upgrade 101. Пары с пропуском или неизвестным исходом исключены из сравнения успеха. Это наблюдения, а не рейтинг профилей.</p>
++            </div>}
++          </div><Status tone={comparison ? 'ok' : 'warn'}>{comparison ? 'Два профиля' : 'Недостаточно данных'}</Status>
+         </div>}
+-        {a && b && history.comparable[service] && <details><summary>Посмотреть сравнение отдельных целей</summary><ul>
+-          {a.report.rows.map(r => {const second = b.report.rows.find(other => other.id===r.id)!; return <li key={r.id}>{r.label}: A — {diagnosticStatus(r.status).label} ({r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс); B — {diagnosticStatus(second.status).label} ({second.httpStatus ?? '—'} / {second.elapsedMs ?? '—'} мс)</li>;})}
++        {comparison && <details><summary>Посмотреть сравнение отдельных целей</summary><ul>
++          {comparison.pairs.map(({left:r,right:second}) => <li key={r.id}>{r.label}: A — {diagnosticStatus(r.status).label} ({r.httpStatus ?? '—'} / {r.elapsedMs ?? '—'} мс); B — {diagnosticStatus(second.status).label} ({second.httpStatus ?? '—'} / {second.elapsedMs ?? '—'} мс)</li>)}
+         </ul></details>}
+       </div>;
+     })}
+diff --git a/Preview/web/src/pages/Settings.tsx b/Preview/web/src/pages/Settings.tsx
+index afe0818..8f3527f 100644
+--- a/Preview/web/src/pages/Settings.tsx
++++ b/Preview/web/src/pages/Settings.tsx
+@@ -121,7 +121,7 @@ export function openLicenses(workspace: Workspace) {
+ }
+ 
+ export function about(workspace: Workspace) {
+-  const version = workspace.state.components.manager.installed || '1.3.8';
++  const version = workspace.state.components.manager.installed || '—';
+   workspace.dialog({
+     title: 'О KINQ NOIR',
+     description: workspace.preview ? 'ZapretManager 2.0 Preview · интерактивный прототип интерфейса.' : `Версия ${version}`,
+diff --git a/Preview/web/src/service-diagnostic-trend.ts b/Preview/web/src/service-diagnostic-trend.ts
+index e939ec4..92c677b 100644
+--- a/Preview/web/src/service-diagnostic-trend.ts
++++ b/Preview/web/src/service-diagnostic-trend.ts
+@@ -48,6 +48,47 @@ export function filterDiagnosticRows<T extends {status: string}>(rows: readonly
+   });
+ }
+ 
++/** Counts for the visible detail-filter menu: latest record per service in the selected slot,
++ * including separately identified retries. No history, other slot, or completed-check export. */
++export function latestFilterCounts(records: readonly {slot: 'A' | 'B'; report: {
++  service: 'youtube' | 'discord'; rows: readonly {status: string}[]
++}}[], slot: 'A' | 'B'): Record<ResultFilter, number> | null {
++  const relevant = (['youtube','discord'] as const).flatMap(service => {
++    const record = records.find(r => r.slot === slot && r.report.service === service);
++    return record ? [record] : [];
++  });
++  const rows = relevant.flatMap(record => record.report.rows);
++  if (!rows.length) return null;
++  return {all: rows.length, successful: filterDiagnosticRows(rows,'successful').length,
++    attention: filterDiagnosticRows(rows,'attention').length, skipped: filterDiagnosticRows(rows,'skipped').length};
++}
++
++/** Pair exact full-check targets before counting observed changes. Unknown or skipped
++ * outcomes do not establish success or failure in either sample. No new requests. */
++export function compareTargetOutcomes<T extends {id: string; endpoint: string; status: string}>(a: readonly T[], b: readonly T[]) {
++  if (!a.length || a.length !== b.length) return null;
++  const byId = new Map(b.map(row => [row.id, row]));
++  if (new Set(a.map(row => row.id)).size !== a.length || byId.size !== b.length) return null;
++  const pairs: {left: T; right: T}[] = [];
++  const counts = {gained:0, lost:0, bothSuccessful:0, neitherSuccessful:0, notComparable:0};
++  for (const left of a) {
++    const right = byId.get(left.id);
++    if (!left.id || !right || left.endpoint !== right.endpoint) return null;
++    pairs.push({left,right});
++    const states = [left,right].map(row => {
++      const category = diagnosticStatus(row.status).category;
++      if (category === 'unknown' || category === 'skipped') return null;
++      return row.status === 'ok' || row.status === 'ws-ok';
++    });
++    if (states.includes(null)) counts.notComparable++;
++    else if (states[0] && states[1]) counts.bothSuccessful++;
++    else if (!states[0] && states[1]) counts.gained++;
++    else if (states[0] && !states[1]) counts.lost++;
++    else counts.neitherSuccessful++;
++  }
++  return {counts,pairs};
++}
++
+ /** A small, intentionally redacted report built only from counts in the last full check. */
+ type SummaryRow = { status: string; httpStatus?: number | null };
+ type FullReport = { slot: 'A' | 'B'; isRetry: boolean; report: { service: 'youtube' | 'discord'; rows: readonly SummaryRow[] } };
+diff --git a/Preview/web/src/ui/ActionHistoryButton.tsx b/Preview/web/src/ui/ActionHistoryButton.tsx
+index 9d40565..192d363 100644
+--- a/Preview/web/src/ui/ActionHistoryButton.tsx
++++ b/Preview/web/src/ui/ActionHistoryButton.tsx
+@@ -1,29 +1,44 @@
+ import { History } from 'lucide-react';
+ import { useState } from 'react';
+-import { Button } from './primitives';
++import { Button, Segmented } from './primitives';
+ import { confirm, useWorkspace } from '../workspace';
+ import { ScrollArea } from './ScrollArea';
+-import { actionHistoryLabels } from '../action-journal';
++import { actionHistoryRows, filterActionHistory, type ActionHistoryCategory, type ActionHistoryRow } from '../action-journal';
++
++const categories: {value: ActionHistoryCategory; label: string}[] = [
++  {value:'all', label:'Все'}, {value:'updates', label:'Обновления'}, {value:'diagnostics', label:'Диагностика'},
++];
++function ActionHistoryList({ rows }: { rows: ActionHistoryRow[] | null }) {
++  const [category, setCategory] = useState<ActionHistoryCategory>('all');
++  if (rows === null) return <p role="status">Не удалось прочитать локальный журнал действий.</p>;
++  const visible = filterActionHistory(rows, category);
++  return <>
++    <Segmented label="Категория действий" value={category} items={categories.map(item => ({
++      value:item.value, label:`${item.label} (${filterActionHistory(rows,item.value).length})`,
++    }))} onChange={value => { if (categories.some(item => item.value === value)) setCategory(value as ActionHistoryCategory); }} />
++    <p role="status" className="muted">Показано {visible.length} из {rows.length}</p>
++    {visible.length ? <ol>{visible.map((row,i) => <li key={i}>{row.label}</li>)}</ol>
++      : <p className="muted">{rows.length ? 'В этой категории пока нет записей.' : 'История пока пуста.'}</p>}
++  </>;
++}
+ 
+ // Shared entry point; no diagnostic results or update metadata are returned by this journal.
+ export function ActionHistoryButton({ disabled = false }: { disabled?: boolean }) {
+   const ctx = useWorkspace();
+   const [historyBusy, setHistoryBusy] = useState(false);
+-  function openHistoryDialog(names: string[] | null) {
++  function openHistoryDialog(rows: ActionHistoryRow[] | null) {
+     ctx.dialog({
+       title: 'Журнал действий',
+       description: 'До 24 последних результатов обновлений и диагностики, только на этом устройстве. Без адресов, версий, времени, настроек или текста ошибок.',
+       body: close => <>
+         <ScrollArea label="Журнал действий" className="report-scroll">
+           <div className="dialog-content">
+-            {names === null ? <p role="status">Не удалось прочитать локальный журнал действий.</p>
+-              : names.length ? <ol>{names.map((name,i) => <li key={i}>{name}</li>)}</ol>
+-              : <p className="muted">История пока пуста.</p>}
++            <ActionHistoryList rows={rows} />
+           </div>
+         </ScrollArea>
+         <footer className="dialog-actions">
+           <Button onClick={close}>Закрыть</Button>
+-          {!ctx.preview && ctx.invoke && <Button disabled={names?.length === 0} kind="quiet" onClick={() => {
++          {!ctx.preview && ctx.invoke && <Button disabled={rows?.length === 0} kind="quiet" onClick={() => {
+             close();
+             confirm(ctx, 'Очистить журнал действий?', 'Удаляются только записи журнала действий. Установленная программа, настройки и подробные результаты диагностики не изменятся.', 'Очистить', () => {
+               void ctx.invoke!<{cleared:boolean}>({operation:'kinqActionHistoryClear', payload:{confirmed:true}})
+@@ -43,7 +58,7 @@ export function ActionHistoryButton({ disabled = false }: { disabled?: boolean }
+     setHistoryBusy(true);
+     try {
+       const events = ctx.preview || !ctx.invoke ? [] : await ctx.invoke<unknown>({operation:'kinqActionHistoryGet', payload:{}});
+-      openHistoryDialog(actionHistoryLabels(events));
++      openHistoryDialog(actionHistoryRows(events));
+     } catch { openHistoryDialog(null); }
+     finally { setHistoryBusy(false); }
+   }
+diff --git a/Preview/web/tests/action-journal.test.mjs b/Preview/web/tests/action-journal.test.mjs
+index 1890e9f..c930e79 100644
+--- a/Preview/web/tests/action-journal.test.mjs
++++ b/Preview/web/tests/action-journal.test.mjs
+@@ -1,6 +1,6 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+-import { actionHistoryLabels } from './.compiled/action-journal.js';
++import { actionHistoryLabels, actionHistoryRows, filterActionHistory } from './.compiled/action-journal.js';
+ 
+ test('Journal displays fixed labels in order, preserving repeated operations', () => {
+   assert.deepEqual(actionHistoryLabels(['UPDATE_CURRENT','UPDATE_CURRENT','CHECK_FAILED']), [
+@@ -18,3 +18,19 @@ test('Mixes diagnostic completion, cancellation and failure without claiming ser
+     'Диагностика завершена; это не подтверждение работы сервиса','Более новая версия не найдена']);
+   assert.equal(actionHistoryLabels(['DIAGNOSTIC_COMPLETED private-target']), null);
+ });
++
++
++test('Category filters retain original order and duplicates without mutating history', () => {
++  const rows=actionHistoryRows(['UPDATE_CURRENT','DIAGNOSTIC_COMPLETED','CHECK_FAILED','DIAGNOSTIC_COMPLETED']);
++  const original=structuredClone(rows);
++  assert.deepEqual(filterActionHistory(rows,'updates').map(row=>row.label), [
++    'Более новая версия не найдена','Проверка или загрузка не завершена: ошибка']);
++  assert.equal(filterActionHistory(rows,'diagnostics').length,2);
++  assert.deepEqual(filterActionHistory(rows,'all'),original);
++  assert.deepEqual(rows,original);
++});
++test('Category parsing refuses any invalid journal and handles empty categories', () => {
++  assert.equal(actionHistoryRows(['DIAGNOSTIC_CANCELLED','private-url']),null);
++  assert.deepEqual(filterActionHistory(actionHistoryRows(['UPDATE_VERIFIED']),'diagnostics'),[]);
++  assert.deepEqual(filterActionHistory(actionHistoryRows([]),'updates'),[]);
++});
+diff --git a/Preview/web/tests/service-diagnostic-trend.test.mjs b/Preview/web/tests/service-diagnostic-trend.test.mjs
+index 40aa3d6..389fe68 100644
+--- a/Preview/web/tests/service-diagnostic-trend.test.mjs
++++ b/Preview/web/tests/service-diagnostic-trend.test.mjs
+@@ -1,6 +1,6 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+-import {diagnosticStatus, trendSummary, latencyText, filterDiagnosticRows, shortDiagnosticReport} from './.compiled/service-diagnostic-trend.js';
++import {diagnosticStatus, trendSummary, latencyText, filterDiagnosticRows, latestFilterCounts, compareTargetOutcomes, shortDiagnosticReport} from './.compiled/service-diagnostic-trend.js';
+ 
+ const point = (changes={}) => ({service:'youtube',slot:'A',checkedAt:'2026-01-01T00:00:00Z',
+   targets:15,responded:13,noResponse:1,skipped:1,httpErrors:1,webSocketRejected:0,timedResponses:13,medianResponseMs:80,...changes});
+@@ -49,3 +49,46 @@ test('Short report uses full selected-slot checks only; raw data never copied',(
+   assert.equal(shortDiagnosticReport([{...a,isRetry:true}], 'A'),null);
+   assert.equal(shortDiagnosticReport([a], 'B'),null);
+ });
++
++test('Filter counts use the same latest per-service rows in the selected slot',()=>{
++  const record=(slot,service,statuses)=>({slot,report:{service,rows:Object.freeze(statuses.map(status=>Object.freeze({status}))) }});
++  const rows=Object.freeze([record('A','youtube',['ok','http-error','restricted']),
++    record('B','discord',['timeout','timeout']),record('A','discord',['ws-ok','ws-rejected','unexpected']),
++    record('A','youtube',['timeout','timeout'])]);
++  const before=JSON.stringify(rows);
++  assert.deepEqual(latestFilterCounts(rows,'A'),{all:6,successful:2,attention:3,skipped:1});
++  assert.deepEqual(latestFilterCounts(rows,'B'),{all:2,successful:0,attention:2,skipped:0});
++  assert.equal(latestFilterCounts([rows[1]],'A'),null);
++  assert.equal(latestFilterCounts([],'B'),null);
++  assert.equal(JSON.stringify(rows),before);
++});
++test('Filter counts distinguish an all-skipped saved result from no records',()=>{
++  const rows=[{slot:'B',report:{service:'youtube',rows:[{status:'restricted'}]}}];
++  assert.deepEqual(latestFilterCounts(rows,'B'),{all:1,successful:0,attention:0,skipped:1});
++  assert.equal(latestFilterCounts(rows,'A'),null);
++  assert.equal(latestFilterCounts([{slot:'A',report:{service:'discord',rows:[]}}],'A'),null);
++});
++
++
++test('A/B outcome transitions count exact same targets, never treat skipped or unknown as failures',()=>{
++  const rows=(statuses)=>Object.freeze(statuses.map((status,i)=>Object.freeze({id:String(i),endpoint:'https://fixture.invalid/'+i,status})));
++  const a=rows(['ok','timeout','ok','http-error','restricted','ok','future-status']);
++  const b=rows(['ws-ok','ok','timeout','ws-rejected','ok','restricted','timeout']);
++  const before=JSON.stringify([a,b]);
++  const result=compareTargetOutcomes(a,[...b].reverse());
++  assert.deepEqual(result.counts,{gained:1,lost:1,bothSuccessful:1,neitherSuccessful:1,notComparable:3});
++  assert.deepEqual(result.pairs.map(p=>p.left.id),a.map(r=>r.id));
++  assert.equal(JSON.stringify([a,b]),before);
++  assert.deepEqual(compareTargetOutcomes(rows(['restricted']),rows(['restricted'])).counts,
++    {gained:0,lost:0,bothSuccessful:0,neitherSuccessful:0,notComparable:1});
++});
++test('A/B outcome transitions reject empty, missing, duplicate or changed endpoint pairs',()=>{
++  const a=[{id:'one',endpoint:'https://fixture.invalid/1',status:'ok'},
++    {id:'two',endpoint:'https://fixture.invalid/2',status:'timeout'}];
++  assert.equal(compareTargetOutcomes([],[]),null);
++  assert.equal(compareTargetOutcomes(a,a.slice(1)),null);
++  assert.equal(compareTargetOutcomes(a,[a[0],a[0]]),null);
++  assert.equal(compareTargetOutcomes([a[0],a[0]],a),null);
++  assert.equal(compareTargetOutcomes(a,[a[0],{...a[1],id:'three'}]),null);
++  assert.equal(compareTargetOutcomes(a,[a[0],{...a[1],endpoint:'https://fixture.invalid/3'}]),null);
++});
+diff --git a/Services/KinqWindowsUpdate.cs b/Services/KinqWindowsUpdate.cs
+index 702f44c..5fac6b6 100644
+--- a/Services/KinqWindowsUpdate.cs
++++ b/Services/KinqWindowsUpdate.cs
+@@ -13,7 +13,7 @@ namespace ZapretManager.Services;
+ internal sealed class KinqWindowsUpdate
+ {
+     internal const string Repository = "HellReiser-GIF/KINQ-NOIR";
+-    internal const string CurrentVersion = "1.3.8";
++    internal const string CurrentVersion = "1.3.9";
+     internal const string StableCatalogUrl = "https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json";
+     internal const long MaxArchive = 256L * 1024 * 1024;
+     internal const long MaxExpanded = 768L * 1024 * 1024;
+diff --git a/Tests/KinqWindowsUpdateTests.cs b/Tests/KinqWindowsUpdateTests.cs
+index 57374f1..9d43b6a 100644
+--- a/Tests/KinqWindowsUpdateTests.cs
++++ b/Tests/KinqWindowsUpdateTests.cs
+@@ -68,7 +68,9 @@ public sealed class KinqWindowsUpdateTests : IDisposable
+     public void StaticCatalogDistinguishesVerifiedEmptyAndUpToDateFromAvailable()
+     {
+         Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.3.2"));
+-        Assert.Equal("1.3.8", KinqWindowsUpdate.CurrentVersion);
++        Assert.Equal("1.3.9", KinqWindowsUpdate.CurrentVersion);
++        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.8"), KinqWindowsUpdate.CurrentVersion));
++        Assert.Equal("1.3.9", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.9"), "1.3.8")?.Version);
+         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.5"), KinqWindowsUpdate.CurrentVersion));
+         Assert.Equal(KinqWindowsUpdate.CurrentVersion, DesktopSession.GetManagerDisplayVersion());
+         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.4"), "1.3.5"));
+diff --git a/Tests/WindowsFixtureContractTests.cs b/Tests/WindowsFixtureContractTests.cs
+new file mode 100644
+index 0000000..2724cc6
+--- /dev/null
++++ b/Tests/WindowsFixtureContractTests.cs
+@@ -0,0 +1,40 @@
++using Xunit;
++using ZapretManager.Services;
++
++namespace ZapretManager.Tests;
++
++// Copy into the isolated test project only; link the generated fixture as content.
++// This test is intentionally not linked into the product or current R2 CI.
++public sealed class WindowsFixtureContractTests
++{
++    [Fact]
++    public void SyntheticPairedHistoryRoundTripsThroughActualStoreWithoutMutation()
++    {
++        var file = Path.Combine(AppContext.BaseDirectory, "fixture", "kinq-service-diagnostics-v1.json");
++        var before = File.ReadAllBytes(file);
++        var state = new KinqServiceDiagnosticHistory(file).Load();
++        Assert.Equal(4,state.Latest.Length);
++        Assert.Equal(4,state.LastFull.Length);
++        Assert.Empty(state.LastSuccess);
++        foreach (var service in new[] {"youtube","discord"})
++        {
++            var a = KinqServiceDiagnosticHistory.FindSlot(state.LastFull,service,"A");
++            var b = KinqServiceDiagnosticHistory.FindSlot(state.LastFull,service,"B");
++            Assert.NotNull(a); Assert.NotNull(b);
++            Assert.True(KinqServiceDiagnosticHistory.Comparable(a,b));
++            Assert.Equal(service == "youtube" ? 15 : 13, a!.Report.Rows.Length);
++            Assert.Equal(a.Report.Rows.Select(r=>r.Endpoint),b!.Report.Rows.Select(r=>r.Endpoint));
++            // Store deliberately re-derives canonical labels, endpoint and explanatory detail.
++            Assert.DoesNotContain(a.Report.Rows,r=>r.Detail=="synthetic QA fixture");
++        }
++        foreach(var slot in new[]{"A","B"})
++        {
++            var rows=state.Latest.Where(x=>x.Slot==slot).SelectMany(x=>x.Report.Rows).ToArray();
++            Assert.Equal(28,rows.Length);
++            Assert.Equal(slot=="A"?21:22,rows.Count(r=>r.Status is "ok" or "ws-ok"));
++            Assert.Equal(2,rows.Count(r=>r.Status=="restricted"));
++            Assert.Equal(slot=="A"?5:4,rows.Count(r=>r.Status is not ("ok" or "ws-ok" or "restricted")));
++        }
++        Assert.Equal(before,File.ReadAllBytes(file));
++    }
++}
+diff --git a/Tests/ZapretManager.Tests.csproj b/Tests/ZapretManager.Tests.csproj
+index 36b2d43..4c7537d 100644
+--- a/Tests/ZapretManager.Tests.csproj
++++ b/Tests/ZapretManager.Tests.csproj
+@@ -12,7 +12,8 @@
+     <PackageReference Include="xunit" Version="2.9.3" />
+     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+     <ProjectReference Include="..\ZapretManager.csproj" />
++    <None Include="..\qa\filled-fixture\kinq-service-diagnostics-v1.json" Link="fixture\kinq-service-diagnostics-v1.json" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\qa\fixtures\strategy-catalog-seq3.json" Link="strategy-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+-    <None Include="..\updates\strategy-catalog.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\qa\fixtures\strategy-catalog-seq4.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
+   </ItemGroup>
+ </Project>
+diff --git a/ZapretManager.csproj b/ZapretManager.csproj
+index 70778d4..e3b2f6d 100644
+--- a/ZapretManager.csproj
++++ b/ZapretManager.csproj
+@@ -3,10 +3,10 @@
+   <PropertyGroup>
+     <OutputType>WinExe</OutputType>
+     <TargetFramework>net10.0-windows</TargetFramework>
+-    <DisplayVersion>1.3.8</DisplayVersion>
+-    <Version>1.3.8</Version>
+-    <AssemblyVersion>1.3.8.0</AssemblyVersion>
+-    <FileVersion>1.3.8.0</FileVersion>
++    <DisplayVersion>1.3.9</DisplayVersion>
++    <Version>1.3.9</Version>
++    <AssemblyVersion>1.3.9.0</AssemblyVersion>
++    <FileVersion>1.3.9.0</FileVersion>
+     <InformationalVersion>$(DisplayVersion)</InformationalVersion>
+     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+     <Nullable>enable</Nullable>
+diff --git a/docs/action-history-fixture.tsx b/docs/action-history-fixture.tsx
+index afb6682..8d326b7 100644
+--- a/docs/action-history-fixture.tsx
++++ b/docs/action-history-fixture.tsx
+@@ -12,8 +12,10 @@ import './src/styles/kinq.css';
+ 
+ declare global { interface Window { qaCalls: string[]; qaNotifications:string[]; } }
+ window.qaCalls=[]; window.qaNotifications=[];
+-let events: unknown = new URLSearchParams(location.search).has('corrupt')
+-  ? ['UPDATE_CURRENT','https://private.invalid/SECRET_FIXTURE'] : ['CHECK_FAILED','UPDATE_CURRENT','UPDATE_CURRENT'];
++const params = new URLSearchParams(location.search);
++let events: unknown = params.has('corrupt')
++  ? ['UPDATE_CURRENT','https://private.invalid/SECRET_FIXTURE'] : params.has('updatesOnly')
++    ? ['UPDATE_CURRENT','CHECK_FAILED'] : ['CHECK_FAILED','DIAGNOSTIC_COMPLETED','UPDATE_CURRENT','UPDATE_CURRENT'];
+ const invoke=async (request: {operation:string;payload?:{confirmed?:boolean}})=>{
+   window.qaCalls.push(request.operation);
+   if (request.operation==='kinqActionHistoryGet') return structuredClone(events);
+@@ -24,7 +26,7 @@ const invoke=async (request: {operation:string;payload?:{confirmed?:boolean}})=>
+ };
+ function Fixture(){
+  const [dialog,setDialog]=useState<DialogSpec|null>(null);
+- const workspace={state:{components:{manager:{installed:'1.3.8 PREVIEW'}},operation:null},preview:false,invoke,dialog:setDialog,notify:(message:string)=>window.qaNotifications.push(message)} as unknown as Workspace;
++ const workspace={state:{components:{manager:{installed:'1.3.9 PREVIEW'}},operation:null},preview:false,invoke,dialog:setDialog,notify:(message:string)=>window.qaNotifications.push(message)} as unknown as Workspace;
+  return <WorkspaceContext.Provider value={workspace}><main style={{height:'100%',overflow:'auto',padding:16}}><KinqUpdate/></main>
+  {dialog && <Dialog spec={dialog} onClose={()=>setDialog(null)} />}</WorkspaceContext.Provider>;
+ }
+diff --git a/docs/diagnostic-filter-fixture.tsx b/docs/diagnostic-filter-fixture.tsx
+new file mode 100644
+index 0000000..ebcdacb
+--- /dev/null
++++ b/docs/diagnostic-filter-fixture.tsx
+@@ -0,0 +1,33 @@
++import { createRoot } from 'react-dom/client';
++import { ServiceDiagnostics } from './src/pages/ServiceDiagnostics';
++import { WorkspaceContext, type Workspace } from './src/workspace';
++import './src/styles/theme.css';
++import './src/styles/controls.css';
++import './src/styles/layout.css';
++import './src/styles/pages.css';
++import './src/styles/reports.css';
++import './src/styles/kinq.css';
++declare global { interface Window { qaCalls: string[]; qaHistoryBefore: string; qaHistoryAfter:()=>string } }
++const row = (id: string, status: string, httpStatus: number|null=null) => ({
++ id,label:id,endpoint:'https://fixture.invalid/'+id,status,httpStatus,elapsedMs:40,detail:'Локальный фиктивный результат'
++});
++const record = (slot:string, service:string, rows:ReturnType<typeof row>[], isRetry=false) => ({ slot, isRetry,
++ context:{mode:comparison && comparison!=='unconfirmed' ? 'service' : 'not-confirmed',profileLabel:slot==='A' ? 'Fixture A' : 'Fixture B'}, report:{service, checkedAt:'2026-01-02T00:00:00Z',rows} });
++const comparison = new URLSearchParams(location.search).get('compare');
++const history = {latest:[
++ record('A','youtube',[row('Y1','ok',200),row('Y2','http-error',403),row('Y3','restricted')]),
++ record('A','discord',[row('D1','ws-ok',101),row('D2','timeout')],true),
++ ...(new URLSearchParams(location.search).has('emptyB')?[]:[record('B','discord',[row('B1','restricted'),row('B2','restricted')])])
++],lastFull:comparison ? [
++ record('A','youtube',[row('C1','ok',200),row('C2','timeout'),row('C3','restricted'),row('C4','http-error',403),row('C5','ok',200)]),
++ record('B','youtube',[row('C1','timeout'),row('C2','ok',200),row('C3','ok',200),row('C4','http-error',404),
++   row(comparison==='mismatch' ? 'C6' : 'C5','ok',200)])
++] : [],lastSuccess:[],comparable:{youtube:comparison!=='unconfirmed' && !!comparison,discord:false}};
++window.qaCalls=[];window.qaHistoryBefore=JSON.stringify(history);window.qaHistoryAfter=()=>JSON.stringify(history);
++const invoke=async (request: {operation:string})=>{
++ window.qaCalls.push(request.operation);
++ if(request.operation==='kinqServiceDiagnosticsGet')return structuredClone(history);
++ throw new Error('No external operations allowed in fixture');
++};
++const workspace={state:{operation:null},preview:false,invoke,dialog:()=>{},notify:()=>{}} as unknown as Workspace;
++createRoot(document.getElementById('root')!).render(<WorkspaceContext.Provider value={workspace}><main style={{height:'100%',overflow:'auto',padding:16}}><ServiceDiagnostics/></main></WorkspaceContext.Provider>);
+diff --git a/docs/test-action-history-preview.py b/docs/test-action-history-preview.py
+index c99486f..98f6a25 100644
+--- a/docs/test-action-history-preview.py
++++ b/docs/test-action-history-preview.py
+@@ -20,7 +20,7 @@ with TemporaryDirectory(dir=web) as temp:
+     try:
+         with sync_playwright() as pw:
+             browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN') or shutil.which('chromium') or None)
+-            for width,height,corrupt in [(1200,820,False),(650,520,False),(480,440,True)]:
++            for width,height,corrupt,updates_only in [(1200,820,False,False),(650,520,False,False),(480,440,False,False),(480,440,True,False),(480,440,False,True)]:
+                 page=browser.new_page(viewport={'width':width,'height':height})
+                 errs=[]; outside=[]; origin=f'http://127.0.0.1:{server.server_port}/'
+                 page.on('pageerror',lambda e:errs.append(str(e)))
+@@ -28,33 +28,52 @@ with TemporaryDirectory(dir=web) as temp:
+                     if r.request.url.startswith(origin):r.continue_()
+                     else:outside.append(r.request.url);r.abort()
+                 page.route('**/*',route)
+-                page.goto(origin+('?corrupt=1' if corrupt else ''))
+-                page.get_by_role('button',name='История обновлений',exact=True).click()
+-                dialog=page.get_by_role('dialog',name='История обновлений')
++                page.goto(origin+('?corrupt=1' if corrupt else '?updatesOnly=1' if updates_only else ''))
++                page.get_by_role('button',name='Журнал действий',exact=True).click()
++                dialog=page.get_by_role('dialog',name='Журнал действий')
+                 expect(dialog).to_be_visible()
+                 assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
+                 if corrupt:
+-                    expect(dialog.get_by_text('Не удалось прочитать локальную историю обновлений.')).to_be_visible()
++                    expect(dialog.get_by_text('Не удалось прочитать локальный журнал действий.')).to_be_visible()
+                     assert 'SECRET_FIXTURE' not in dialog.inner_text()
++                elif updates_only:
++                    dialog.get_by_role('button',name='Диагностика (0)').click()
++                    expect(dialog.get_by_text('В этой категории пока нет записей.')).to_be_visible()
++                    expect(dialog.get_by_text('Показано 0 из 2')).to_be_visible()
++                    expect(dialog.get_by_role('button',name='Очистить историю')).to_be_enabled()
++                    assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
+                 else:
+-                    expect(dialog.locator('li')).to_have_count(3)
++                    expect(dialog.locator('li')).to_have_count(4)
+                     expect(dialog.locator('li').nth(0)).to_have_text('Проверка или загрузка не завершена: ошибка')
++                    expect(dialog.get_by_text('Показано 4 из 4')).to_be_visible()
++                    diagnostic=dialog.get_by_role('button',name='Диагностика (1)')
++                    diagnostic.focus(); page.keyboard.press('Enter')
++                    expect(diagnostic).to_have_attribute('aria-pressed','true')
++                    expect(dialog.locator('li')).to_have_count(1)
++                    expect(dialog.get_by_text('Показано 1 из 4')).to_be_visible()
++                    expect(dialog.locator('li').first).to_have_text('Диагностика завершена; это не подтверждение работы сервиса')
++                    dialog.get_by_role('button',name='Обновления (3)').click()
++                    expect(dialog.locator('li')).to_have_count(3)
++                    dialog.get_by_role('button',name='Все (4)').click()
++                    expect(dialog.locator('li')).to_have_count(4)
++                    assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
++
+                 dialog.get_by_role('button',name='Очистить историю').click()
+-                confirm=page.get_by_role('dialog',name='Очистить историю обновлений?')
++                confirm=page.get_by_role('dialog',name='Очистить журнал действий?')
+                 expect(confirm).to_be_visible()
+                 confirm.get_by_role('button',name='Отмена').click()
+                 assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
+-                page.get_by_role('button',name='История обновлений',exact=True).click()
++                page.get_by_role('button',name='Журнал действий',exact=True).click()
+                 dialog.get_by_role('button',name='Очистить историю').click()
+                 confirm.get_by_role('button',name='Очистить',exact=True).click()
+                 expect(confirm).to_have_count(0)
+                 assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet','kinqActionHistoryGet','kinqActionHistoryClear']
+-                expect(page.get_by_role('button',name='История обновлений',exact=True)).to_be_enabled()
+-                page.get_by_role('button',name='История обновлений',exact=True).click()
++                expect(page.get_by_role('button',name='Журнал действий',exact=True)).to_be_enabled()
++                page.get_by_role('button',name='Журнал действий',exact=True).click()
+                 expect(dialog.get_by_text('История пока пуста.')).to_be_visible()
+                 expect(dialog.get_by_role('button',name='Очистить историю')).to_be_disabled()
+                 assert not errs and not outside,(errs,outside)
+-                print(f'PASS {width}x{height}, corrupt={corrupt}: read, safe labels, cancel, confirmed clear, empty state, no external calls')
++                print(f'PASS {width}x{height}, corrupt={corrupt}, updates_only={updates_only}: read, category filter, ordering, cancel, confirmed clear, empty state, no external calls')
+                 page.close()
+             browser.close()
+     finally:server.shutdown();server.server_close()
+diff --git a/docs/test-diagnostic-filter-preview.py b/docs/test-diagnostic-filter-preview.py
+new file mode 100644
+index 0000000..2f340d9
+--- /dev/null
++++ b/docs/test-diagnostic-filter-preview.py
+@@ -0,0 +1,98 @@
++"""Actual React page with local simulated backend; no real routes, requests or history edits."""
++from functools import partial
++from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
++from pathlib import Path
++from threading import Thread
++from tempfile import TemporaryDirectory
++import os,shutil,subprocess
++from playwright.sync_api import sync_playwright,expect
++web=Path(__file__).resolve().parents[1]/'Preview/web'
++class QuietHandler(SimpleHTTPRequestHandler):
++    def log_message(self,*_): pass
++with TemporaryDirectory(dir=web) as temp:
++    temp=Path(temp); fixture=temp/'diagnostic-filter-fixture.tsx'
++    shutil.copy(Path(__file__).with_name('diagnostic-filter-fixture.tsx'),fixture)
++    (temp/'src').symlink_to(web/'src',target_is_directory=True)
++    subprocess.run([str(web/'node_modules/.bin/esbuild'),str(fixture),'--bundle','--outdir='+str(temp),'--entry-names=fixture','--loader:.svg=dataurl','--loader:.png=dataurl','--loader:.jpg=dataurl'],check=True,cwd=web)
++    (temp/'index.html').write_text('<html><head><link rel="stylesheet" href="fixture.css"></head><body><div id="root"></div><script src="fixture.js"></script></body></html>')
++    server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=temp))
++    Thread(target=server.serve_forever,daemon=True).start()
++    try:
++        with sync_playwright() as pw:
++            browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN') or shutil.which('chromium') or None)
++            for width,height,empty_b in [(1200,820,False),(650,520,False),(480,440,False),(480,440,True)]:
++                page=browser.new_page(viewport={'width':width,'height':height})
++                errs=[]; outside=[]; origin=f'http://127.0.0.1:{server.server_port}/'
++                page.on('pageerror',lambda e:errs.append(str(e)))
++                def route(r):
++                    if r.request.url.startswith(origin):r.continue_()
++                    else:outside.append(r.request.url);r.abort()
++                page.route('**/*',route)
++                page.goto(origin+('?emptyB=1' if empty_b else ''))
++                sel=page.get_by_test_id('diagnostic-result-filter'); counts=page.get_by_test_id('diagnostic-filter-counts')
++                expect(counts).to_contain_text('показано 5 из 5')
++                expect(sel.locator('option[value=successful]')).to_have_text('Успешные проверки (2)')
++                expect(sel.locator('option[value=attention]')).to_have_text('Требуют внимания (2)')
++                expect(sel.locator('option[value=skipped]')).to_have_text('Не проверено (1)')
++                sel.select_option('attention');expect(counts).to_contain_text('показано 2 из 5')
++                expect(page.get_by_text('Y2',exact=True)).to_be_visible();expect(page.get_by_text('D2',exact=True)).to_be_visible()
++                expect(page.get_by_text('D1',exact=True)).to_have_count(0)
++                reset=page.get_by_role('button',name='Сбросить фильтр результатов')
++                reset.focus();page.keyboard.press('Enter');expect(sel).to_be_focused();expect(sel).to_have_value('all')
++                expect(counts).to_contain_text('показано 5 из 5');expect(reset).to_have_count(0)
++                page.get_by_test_id('service-diagnostics-slot').select_option('B')
++                if empty_b:
++                    expect(counts).to_contain_text('Слот B: сохранённых отдельных результатов пока нет.')
++                    expect(sel.locator('option[value=successful]')).to_have_text('Успешные проверки')
++                else:
++                    expect(counts).to_contain_text('показано 2 из 2')
++                    expect(sel.locator('option[value=successful]')).to_have_text('Успешные проверки (0)')
++                    sel.select_option('successful');expect(counts).to_contain_text('показано 0 из 2')
++                    expect(page.get_by_text('Нет результатов для выбранного фильтра.')).to_be_visible()
++                # Controls must fit the viewport horizontally even in compact windows.
++                sel.scroll_into_view_if_needed()
++                box=sel.bounding_box()
++                assert box and box['x']>=0 and box['x']+box['width']<=width+1,box
++                assert page.evaluate('window.qaCalls')==['kinqServiceDiagnosticsGet']
++                assert page.evaluate('window.qaHistoryBefore===window.qaHistoryAfter()')
++                assert not errs and not outside,(errs,outside)
++                print(f'PASS {width}x{height} missingB={empty_b} scoped counts, empty/all-skipped, keyboard reset focus, no mutation or new requests')
++                page.close()
++            for mode in ('valid','mismatch','unconfirmed'):
++                page=browser.new_page(viewport={'width':480,'height':520})
++                errs=[]; outside=[]; origin=f'http://127.0.0.1:{server.server_port}/'
++                page.on('pageerror',lambda e:errs.append(str(e)))
++                def route(r):
++                    if r.request.url.startswith(origin):r.continue_()
++                    else:outside.append(r.request.url);r.abort()
++                page.route('**/*',route)
++                page.goto(origin+'?compare='+mode)
++                card=page.get_by_test_id('service-comparison-youtube')
++                expect(card).to_be_visible()
++                metrics=page.get_by_test_id('service-outcome-comparison-youtube')
++                if mode=='valid':
++                    expect(metrics).to_contain_text('Успех в B, но не в A: 1')
++                    expect(metrics).to_contain_text('успех в A, но не в B: 1')
++                    expect(metrics).to_contain_text('Успех в обоих: 1')
++                    expect(metrics).to_contain_text('без успеха в обоих: 1')
++                    expect(metrics).to_contain_text('не сравниваются: 1')
++                    page.get_by_test_id('diagnostic-result-filter').select_option('skipped')
++                    expect(metrics).to_contain_text('Успех в B, но не в A: 1')
++                    page.get_by_test_id('service-diagnostics-slot').select_option('B')
++                    expect(metrics).to_contain_text('не сравниваются: 1')
++                    page.get_by_text('Посмотреть сравнение отдельных целей',exact=True).click()
++                    expect(page.get_by_text('C3: A —',exact=False)).to_be_visible()
++                    metrics.scroll_into_view_if_needed()
++                    box=metrics.bounding_box()
++                    assert box and box['x']>=0 and box['x']+box['width']<=481,box
++                else:
++                    expect(metrics).to_have_count(0)
++                    expect(card).to_contain_text('Недостаточно данных')
++                    expect(page.get_by_text('Посмотреть сравнение отдельных целей',exact=True)).to_have_count(0)
++                assert page.evaluate('window.qaCalls')==['kinqServiceDiagnosticsGet']
++                assert page.evaluate('window.qaHistoryBefore===window.qaHistoryAfter()')
++                assert not errs and not outside,(errs,outside)
++                print(f'PASS A/B {mode}: count partition, guards, no network/edits')
++                page.close()
++            browser.close()
++    finally:server.shutdown();server.server_close()
+diff --git a/qa/diagnostics-history-fixture/DiagnosticsHistoryFixture.csproj b/qa/diagnostics-history-fixture/DiagnosticsHistoryFixture.csproj
+index 14f4a30..55e400c 100644
+--- a/qa/diagnostics-history-fixture/DiagnosticsHistoryFixture.csproj
++++ b/qa/diagnostics-history-fixture/DiagnosticsHistoryFixture.csproj
+@@ -22,7 +22,7 @@
+     <Compile Include="../../Services/KinqSplitVerifiedRelease.cs" Link="KinqSplitVerifiedRelease.cs" />
+     <Compile Include="../../Tests/KinqSignedInitialCatalogueTests.cs" Link="KinqSignedInitialCatalogueTests.cs" />
+     <None Include="../../qa/fixtures/strategy-catalog-seq3.json" Link="strategy-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+-    <None Include="../../updates/strategy-catalog.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="../../qa/fixtures/strategy-catalog-seq4.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
+     <Compile Include="../../Tests/ActualCatalogueSeq4Tests.cs" Link="ActualCatalogueSeq4Tests.cs" />
+     <Compile Include="../../Tests/KinqServiceDiagnosticHistoryTests.cs" Link="KinqServiceDiagnosticHistoryTests.cs" />
+     <Compile Include="../../Tests/KinqServiceDiagnosticTrendTests.cs" Link="KinqServiceDiagnosticTrendTests.cs" />
+diff --git a/qa/filled-fixture/expectations.json b/qa/filled-fixture/expectations.json
+new file mode 100644
+index 0000000..188a3d9
+--- /dev/null
++++ b/qa/filled-fixture/expectations.json
+@@ -0,0 +1,34 @@
++{
++  "counts": {
++    "A": {
++      "all": 28,
++      "successful": 21,
++      "attention": 5,
++      "skipped": 2
++    },
++    "B": {
++      "all": 28,
++      "successful": 22,
++      "attention": 4,
++      "skipped": 2
++    }
++  },
++  "comparison": {
++    "youtube": {
++      "gained": 1,
++      "lost": 1,
++      "bothSuccessful": 10,
++      "neitherSuccessful": 1,
++      "notComparable": 2
++    },
++    "discord": {
++      "gained": 2,
++      "lost": 1,
++      "bothSuccessful": 8,
++      "neitherSuccessful": 1,
++      "notComparable": 1
++    }
++  },
++  "synthetic": true,
++  "targets": 28
++}
+diff --git a/qa/filled-fixture/kinq-service-diagnostics-v1.json b/qa/filled-fixture/kinq-service-diagnostics-v1.json
+new file mode 100644
+index 0000000..86a2ff3
+--- /dev/null
++++ b/qa/filled-fixture/kinq-service-diagnostics-v1.json
+@@ -0,0 +1,1144 @@
++{
++  "format": 1,
++  "latest": [
++    {
++      "report": {
++        "service": "youtube",
++        "checkedAt": "2026-12-29T00:00:00Z",
++        "rows": [
++          {
++            "id": "youtube-site",
++            "label": "Сайт YouTube",
++            "endpoint": "https://www.youtube.com/",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-connectivity",
++            "label": "HTTP-запрос YouTube",
++            "endpoint": "https://www.youtube.com/generate_204",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 13,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-root",
++            "label": "Основной домен",
++            "endpoint": "https://youtube.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-mobile",
++            "label": "Мобильная версия",
++            "endpoint": "https://m.youtube.com/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-short",
++            "label": "Короткие ссылки",
++            "endpoint": "https://youtu.be/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-embed",
++            "label": "Встроенный плеер (TLS/HTTP)",
++            "endpoint": "https://www.youtube-nocookie.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 17,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-api",
++            "label": "YouTube Data API (без ключа)",
++            "endpoint": "https://youtube.googleapis.com/youtube/v3/videos?part=id",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-app-api",
++            "label": "API клиента (TLS/HTTP)",
++            "endpoint": "https://youtubei.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-cdn",
++            "label": "CDN изображений",
++            "endpoint": "https://i.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-alt",
++            "label": "Альтернативный CDN изображений",
++            "endpoint": "https://i9.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-static",
++            "label": "Статические ресурсы",
++            "endpoint": "https://s.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars",
++            "label": "Аватары каналов",
++            "endpoint": "https://yt3.ggpht.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars-alt",
++            "label": "Аватары каналов (другой CDN)",
++            "endpoint": "https://yt3.googleusercontent.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-redirector",
++            "label": "Видеоредиректор (TLS/HTTP)",
++            "endpoint": "https://redirector.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 25,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-manifest",
++            "label": "Сервер манифестов (TLS/HTTP)",
++            "endpoint": "https://manifest.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 26,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++        "profileLabel": "Synthetic QA A",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "A"
++    },
++    {
++      "report": {
++        "service": "youtube",
++        "checkedAt": "2026-12-29T00:01:00Z",
++        "rows": [
++          {
++            "id": "youtube-site",
++            "label": "Сайт YouTube",
++            "endpoint": "https://www.youtube.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 12,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-connectivity",
++            "label": "HTTP-запрос YouTube",
++            "endpoint": "https://www.youtube.com/generate_204",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-root",
++            "label": "Основной домен",
++            "endpoint": "https://youtube.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-mobile",
++            "label": "Мобильная версия",
++            "endpoint": "https://m.youtube.com/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-short",
++            "label": "Короткие ссылки",
++            "endpoint": "https://youtu.be/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 16,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-embed",
++            "label": "Встроенный плеер (TLS/HTTP)",
++            "endpoint": "https://www.youtube-nocookie.com/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-api",
++            "label": "YouTube Data API (без ключа)",
++            "endpoint": "https://youtube.googleapis.com/youtube/v3/videos?part=id",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-app-api",
++            "label": "API клиента (TLS/HTTP)",
++            "endpoint": "https://youtubei.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-cdn",
++            "label": "CDN изображений",
++            "endpoint": "https://i.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-alt",
++            "label": "Альтернативный CDN изображений",
++            "endpoint": "https://i9.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-static",
++            "label": "Статические ресурсы",
++            "endpoint": "https://s.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars",
++            "label": "Аватары каналов",
++            "endpoint": "https://yt3.ggpht.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars-alt",
++            "label": "Аватары каналов (другой CDN)",
++            "endpoint": "https://yt3.googleusercontent.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-redirector",
++            "label": "Видеоредиректор (TLS/HTTP)",
++            "endpoint": "https://redirector.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 25,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-manifest",
++            "label": "Сервер манифестов (TLS/HTTP)",
++            "endpoint": "https://manifest.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 26,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++        "profileLabel": "Synthetic QA B",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "B"
++    },
++    {
++      "report": {
++        "service": "discord",
++        "checkedAt": "2026-12-29T00:00:00Z",
++        "rows": [
++          {
++            "id": "discord-web",
++            "label": "Сайт Discord",
++            "endpoint": "https://discord.com/",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-discovery",
++            "label": "Публичный Gateway API",
++            "endpoint": "https://discord.com/api/v10/gateway",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 13,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-gateway",
++            "label": "Gateway WebSocket",
++            "endpoint": "wss://gateway.discord.gg/?v=10&encoding=json",
++            "status": "ws-rejected",
++            "httpStatus": 403,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-cdn",
++            "label": "CDN медиа (TLS/HTTP)",
++            "endpoint": "https://cdn.discordapp.com/embed/avatars/0.png",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-media",
++            "label": "Медиапрокси",
++            "endpoint": "https://media.discordapp.net/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-1",
++            "label": "Прокси изображений 1",
++            "endpoint": "https://images-ext-1.discordapp.net/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 17,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-2",
++            "label": "Прокси изображений 2",
++            "endpoint": "https://images-ext-2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-updates",
++            "label": "Обновления клиента",
++            "endpoint": "https://updates.discord.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-invites",
++            "label": "Приглашения",
++            "endpoint": "https://discord.gg/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-legacy",
++            "label": "Домен клиента (редирект)",
++            "endpoint": "https://discordapp.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-download",
++            "label": "Загрузки клиента (TLS/HTTP)",
++            "endpoint": "https://stable.dl2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-attachments",
++            "label": "Хранилище вложений (TLS/HTTP; без загрузки)",
++            "endpoint": "https://discord-attachments-uploads-prd.storage.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-status",
++            "label": "Страница состояния (вспомогательная)",
++            "endpoint": "https://discordstatus.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++        "profileLabel": "Synthetic QA A",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "A"
++    },
++    {
++      "report": {
++        "service": "discord",
++        "checkedAt": "2026-12-29T00:01:00Z",
++        "rows": [
++          {
++            "id": "discord-web",
++            "label": "Сайт Discord",
++            "endpoint": "https://discord.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 12,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-discovery",
++            "label": "Публичный Gateway API",
++            "endpoint": "https://discord.com/api/v10/gateway",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-gateway",
++            "label": "Gateway WebSocket",
++            "endpoint": "wss://gateway.discord.gg/?v=10&encoding=json",
++            "status": "ws-ok",
++            "httpStatus": 101,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-cdn",
++            "label": "CDN медиа (TLS/HTTP)",
++            "endpoint": "https://cdn.discordapp.com/embed/avatars/0.png",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-media",
++            "label": "Медиапрокси",
++            "endpoint": "https://media.discordapp.net/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-1",
++            "label": "Прокси изображений 1",
++            "endpoint": "https://images-ext-1.discordapp.net/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 17,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-2",
++            "label": "Прокси изображений 2",
++            "endpoint": "https://images-ext-2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-updates",
++            "label": "Обновления клиента",
++            "endpoint": "https://updates.discord.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-invites",
++            "label": "Приглашения",
++            "endpoint": "https://discord.gg/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-legacy",
++            "label": "Домен клиента (редирект)",
++            "endpoint": "https://discordapp.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-download",
++            "label": "Загрузки клиента (TLS/HTTP)",
++            "endpoint": "https://stable.dl2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-attachments",
++            "label": "Хранилище вложений (TLS/HTTP; без загрузки)",
++            "endpoint": "https://discord-attachments-uploads-prd.storage.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-status",
++            "label": "Страница состояния (вспомогательная)",
++            "endpoint": "https://discordstatus.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++        "profileLabel": "Synthetic QA B",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "B"
++    }
++  ],
++  "lastFull": [
++    {
++      "report": {
++        "service": "youtube",
++        "checkedAt": "2026-12-29T00:00:00Z",
++        "rows": [
++          {
++            "id": "youtube-site",
++            "label": "Сайт YouTube",
++            "endpoint": "https://www.youtube.com/",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-connectivity",
++            "label": "HTTP-запрос YouTube",
++            "endpoint": "https://www.youtube.com/generate_204",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 13,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-root",
++            "label": "Основной домен",
++            "endpoint": "https://youtube.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-mobile",
++            "label": "Мобильная версия",
++            "endpoint": "https://m.youtube.com/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-short",
++            "label": "Короткие ссылки",
++            "endpoint": "https://youtu.be/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-embed",
++            "label": "Встроенный плеер (TLS/HTTP)",
++            "endpoint": "https://www.youtube-nocookie.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 17,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-api",
++            "label": "YouTube Data API (без ключа)",
++            "endpoint": "https://youtube.googleapis.com/youtube/v3/videos?part=id",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-app-api",
++            "label": "API клиента (TLS/HTTP)",
++            "endpoint": "https://youtubei.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-cdn",
++            "label": "CDN изображений",
++            "endpoint": "https://i.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-alt",
++            "label": "Альтернативный CDN изображений",
++            "endpoint": "https://i9.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-static",
++            "label": "Статические ресурсы",
++            "endpoint": "https://s.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars",
++            "label": "Аватары каналов",
++            "endpoint": "https://yt3.ggpht.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars-alt",
++            "label": "Аватары каналов (другой CDN)",
++            "endpoint": "https://yt3.googleusercontent.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-redirector",
++            "label": "Видеоредиректор (TLS/HTTP)",
++            "endpoint": "https://redirector.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 25,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-manifest",
++            "label": "Сервер манифестов (TLS/HTTP)",
++            "endpoint": "https://manifest.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 26,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++        "profileLabel": "Synthetic QA A",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "A"
++    },
++    {
++      "report": {
++        "service": "youtube",
++        "checkedAt": "2026-12-29T00:01:00Z",
++        "rows": [
++          {
++            "id": "youtube-site",
++            "label": "Сайт YouTube",
++            "endpoint": "https://www.youtube.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 12,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-connectivity",
++            "label": "HTTP-запрос YouTube",
++            "endpoint": "https://www.youtube.com/generate_204",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-root",
++            "label": "Основной домен",
++            "endpoint": "https://youtube.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-mobile",
++            "label": "Мобильная версия",
++            "endpoint": "https://m.youtube.com/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-short",
++            "label": "Короткие ссылки",
++            "endpoint": "https://youtu.be/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 16,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-embed",
++            "label": "Встроенный плеер (TLS/HTTP)",
++            "endpoint": "https://www.youtube-nocookie.com/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-api",
++            "label": "YouTube Data API (без ключа)",
++            "endpoint": "https://youtube.googleapis.com/youtube/v3/videos?part=id",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-app-api",
++            "label": "API клиента (TLS/HTTP)",
++            "endpoint": "https://youtubei.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-cdn",
++            "label": "CDN изображений",
++            "endpoint": "https://i.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-image-alt",
++            "label": "Альтернативный CDN изображений",
++            "endpoint": "https://i9.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-static",
++            "label": "Статические ресурсы",
++            "endpoint": "https://s.ytimg.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars",
++            "label": "Аватары каналов",
++            "endpoint": "https://yt3.ggpht.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-avatars-alt",
++            "label": "Аватары каналов (другой CDN)",
++            "endpoint": "https://yt3.googleusercontent.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-redirector",
++            "label": "Видеоредиректор (TLS/HTTP)",
++            "endpoint": "https://redirector.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 25,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "youtube-video-manifest",
++            "label": "Сервер манифестов (TLS/HTTP)",
++            "endpoint": "https://manifest.googlevideo.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 26,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++        "profileLabel": "Synthetic QA B",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "B"
++    },
++    {
++      "report": {
++        "service": "discord",
++        "checkedAt": "2026-12-29T00:00:00Z",
++        "rows": [
++          {
++            "id": "discord-web",
++            "label": "Сайт Discord",
++            "endpoint": "https://discord.com/",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-discovery",
++            "label": "Публичный Gateway API",
++            "endpoint": "https://discord.com/api/v10/gateway",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 13,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-gateway",
++            "label": "Gateway WebSocket",
++            "endpoint": "wss://gateway.discord.gg/?v=10&encoding=json",
++            "status": "ws-rejected",
++            "httpStatus": 403,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-cdn",
++            "label": "CDN медиа (TLS/HTTP)",
++            "endpoint": "https://cdn.discordapp.com/embed/avatars/0.png",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-media",
++            "label": "Медиапрокси",
++            "endpoint": "https://media.discordapp.net/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-1",
++            "label": "Прокси изображений 1",
++            "endpoint": "https://images-ext-1.discordapp.net/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 17,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-2",
++            "label": "Прокси изображений 2",
++            "endpoint": "https://images-ext-2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-updates",
++            "label": "Обновления клиента",
++            "endpoint": "https://updates.discord.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-invites",
++            "label": "Приглашения",
++            "endpoint": "https://discord.gg/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-legacy",
++            "label": "Домен клиента (редирект)",
++            "endpoint": "https://discordapp.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-download",
++            "label": "Загрузки клиента (TLS/HTTP)",
++            "endpoint": "https://stable.dl2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-attachments",
++            "label": "Хранилище вложений (TLS/HTTP; без загрузки)",
++            "endpoint": "https://discord-attachments-uploads-prd.storage.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-status",
++            "label": "Страница состояния (вспомогательная)",
++            "endpoint": "https://discordstatus.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++        "profileLabel": "Synthetic QA A",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "A"
++    },
++    {
++      "report": {
++        "service": "discord",
++        "checkedAt": "2026-12-29T00:01:00Z",
++        "rows": [
++          {
++            "id": "discord-web",
++            "label": "Сайт Discord",
++            "endpoint": "https://discord.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 12,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-discovery",
++            "label": "Публичный Gateway API",
++            "endpoint": "https://discord.com/api/v10/gateway",
++            "status": "timeout",
++            "httpStatus": null,
++            "elapsedMs": 5000,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-gateway",
++            "label": "Gateway WebSocket",
++            "endpoint": "wss://gateway.discord.gg/?v=10&encoding=json",
++            "status": "ws-ok",
++            "httpStatus": 101,
++            "elapsedMs": 14,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-cdn",
++            "label": "CDN медиа (TLS/HTTP)",
++            "endpoint": "https://cdn.discordapp.com/embed/avatars/0.png",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 15,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-media",
++            "label": "Медиапрокси",
++            "endpoint": "https://media.discordapp.net/",
++            "status": "restricted",
++            "httpStatus": null,
++            "elapsedMs": null,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-1",
++            "label": "Прокси изображений 1",
++            "endpoint": "https://images-ext-1.discordapp.net/",
++            "status": "http-error",
++            "httpStatus": 403,
++            "elapsedMs": 17,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-image-proxy-2",
++            "label": "Прокси изображений 2",
++            "endpoint": "https://images-ext-2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 18,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-updates",
++            "label": "Обновления клиента",
++            "endpoint": "https://updates.discord.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 19,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-invites",
++            "label": "Приглашения",
++            "endpoint": "https://discord.gg/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 20,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-legacy",
++            "label": "Домен клиента (редирект)",
++            "endpoint": "https://discordapp.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 21,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-download",
++            "label": "Загрузки клиента (TLS/HTTP)",
++            "endpoint": "https://stable.dl2.discordapp.net/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 22,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-attachments",
++            "label": "Хранилище вложений (TLS/HTTP; без загрузки)",
++            "endpoint": "https://discord-attachments-uploads-prd.storage.googleapis.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 23,
++            "detail": "synthetic QA fixture"
++          },
++          {
++            "id": "discord-status",
++            "label": "Страница состояния (вспомогательная)",
++            "endpoint": "https://discordstatus.com/",
++            "status": "ok",
++            "httpStatus": 204,
++            "elapsedMs": 24,
++            "detail": "synthetic QA fixture"
++          }
++        ]
++      },
++      "context": {
++        "mode": "manual",
++        "profileKey": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++        "profileLabel": "Synthetic QA B",
++        "installationKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
++      },
++      "isRetry": false,
++      "slot": "B"
++    }
++  ],
++  "lastSuccess": []
++}
+diff --git a/qa/fixtures/strategy-catalog-seq4.json b/qa/fixtures/strategy-catalog-seq4.json
+new file mode 100644
+index 0000000..3e80279
+--- /dev/null
++++ b/qa/fixtures/strategy-catalog-seq4.json
+@@ -0,0 +1 @@
++{"payload":"eyJzY2hlbWEiOjEsInNlcXVlbmNlIjo0LCJwbGF0Zm9ybSI6IndpbmRvd3MiLCJlbmdpbmUiOiIyLjAuMCIsIm1pbkFwcCI6IjEuMy4zIiwibWF4QXBwIjoiMS4zLjgiLCJlbnRyaWVzIjpbeyJzb3VyY2UiOiI3ZDBhNDIyYzFiZWUxMDQzOWQzYzUzYzEwOTQxYjY2Yzk1MGE5MTFhZWZiNjAwMTA5NTA0OTI3MWZkNGIxYTg3Iiwic2NvcGUiOiJ5b3V0dWJlIiwidHJhbnNwb3J0IjoidGNwIn0seyJzb3VyY2UiOiI3ZDBhNDIyYzFiZWUxMDQzOWQzYzUzYzEwOTQxYjY2Yzk1MGE5MTFhZWZiNjAwMTA5NTA0OTI3MWZkNGIxYTg3Iiwic2NvcGUiOiJ5b3V0dWJlIiwidHJhbnNwb3J0IjoiZHVhbCJ9LHsic291cmNlIjoiN2QwYTQyMmMxYmVlMTA0MzlkM2M1M2MxMDk0MWI2NmM5NTBhOTExYWVmYjYwMDEwOTUwNDkyNzFmZDRiMWE4NyIsInNjb3BlIjoiZGlzY29yZCIsInRyYW5zcG9ydCI6InRjcCJ9LHsic291cmNlIjoiN2QwYTQyMmMxYmVlMTA0MzlkM2M1M2MxMDk0MWI2NmM5NTBhOTExYWVmYjYwMDEwOTUwNDkyNzFmZDRiMWE4NyIsInNjb3BlIjoiZGlzY29yZCIsInRyYW5zcG9ydCI6ImR1YWwifSx7InNvdXJjZSI6IjhmMTFmNmQyMmFjZjg5Y2U1MDk3NmFmMzM3ZjZiZDk1Y2M5ODI0ZjFhNzU5ZjVmMGJiMDU3OTExMjY1MWNmYTQiLCJzY29wZSI6InlvdXR1YmUiLCJ0cmFuc3BvcnQiOiJ0Y3AifSx7InNvdXJjZSI6IjhmMTFmNmQyMmFjZjg5Y2U1MDk3NmFmMzM3ZjZiZDk1Y2M5ODI0ZjFhNzU5ZjVmMGJiMDU3OTExMjY1MWNmYTQiLCJzY29wZSI6InlvdXR1YmUiLCJ0cmFuc3BvcnQiOiJkdWFsIn0seyJzb3VyY2UiOiI4ZjExZjZkMjJhY2Y4OWNlNTA5NzZhZjMzN2Y2YmQ5NWNjOTgyNGYxYTc1OWY1ZjBiYjA1NzkxMTI2NTFjZmE0Iiwic2NvcGUiOiJkaXNjb3JkIiwidHJhbnNwb3J0IjoidGNwIn0seyJzb3VyY2UiOiI4ZjExZjZkMjJhY2Y4OWNlNTA5NzZhZjMzN2Y2YmQ5NWNjOTgyNGYxYTc1OWY1ZjBiYjA1NzkxMTI2NTFjZmE0Iiwic2NvcGUiOiJkaXNjb3JkIiwidHJhbnNwb3J0IjoiZHVhbCJ9LHsic291cmNlIjoiMjQ1YjYyY2FlYTE3ZWI2NmI2OWU1NDdmNzkyZTgwMTA0NDIyZGE0ZTM0MzNhYTM2OTA0ZTE0MzFkYjk5NTdhZSIsInNjb3BlIjoieW91dHViZSIsInRyYW5zcG9ydCI6InRjcCJ9LHsic291cmNlIjoiMjQ1YjYyY2FlYTE3ZWI2NmI2OWU1NDdmNzkyZTgwMTA0NDIyZGE0ZTM0MzNhYTM2OTA0ZTE0MzFkYjk5NTdhZSIsInNjb3BlIjoieW91dHViZSIsInRyYW5zcG9ydCI6ImR1YWwifSx7InNvdXJjZSI6IjI0NWI2MmNhZWExN2ViNjZiNjllNTQ3Zjc5MmU4MDEwNDQyMmRhNGUzNDMzYWEzNjkwNGUxNDMxZGI5OTU3YWUiLCJzY29wZSI6ImRpc2NvcmQiLCJ0cmFuc3BvcnQiOiJ0Y3AifSx7InNvdXJjZSI6IjI0NWI2MmNhZWExN2ViNjZiNjllNTQ3Zjc5MmU4MDEwNDQyMmRhNGUzNDMzYWEzNjkwNGUxNDMxZGI5OTU3YWUiLCJzY29wZSI6ImRpc2NvcmQiLCJ0cmFuc3BvcnQiOiJkdWFsIn0seyJzb3VyY2UiOiI0ODFlODRjZTRkOTg0Nzc2ZTgwZjQ4OTFmNjQxYmFmZjMxYzFiYzQxOWUwZTIzZjJmMWZlNDkwYjRkYjBiZTc1Iiwic2NvcGUiOiJ5b3V0dWJlIiwidHJhbnNwb3J0IjoidGNwIn0seyJzb3VyY2UiOiI0ODFlODRjZTRkOTg0Nzc2ZTgwZjQ4OTFmNjQxYmFmZjMxYzFiYzQxOWUwZTIzZjJmMWZlNDkwYjRkYjBiZTc1Iiwic2NvcGUiOiJ5b3V0dWJlIiwidHJhbnNwb3J0IjoiZHVhbCJ9LHsic291cmNlIjoiNDgxZTg0Y2U0ZDk4NDc3NmU4MGY0ODkxZjY0MWJhZmYzMWMxYmM0MTllMGUyM2YyZjFmZTQ5MGI0ZGIwYmU3NSIsInNjb3BlIjoiZGlzY29yZCIsInRyYW5zcG9ydCI6InRjcCJ9LHsic291cmNlIjoiNDgxZTg0Y2U0ZDk4NDc3NmU4MGY0ODkxZjY0MWJhZmYzMWMxYmM0MTllMGUyM2YyZjFmZTQ5MGI0ZGIwYmU3NSIsInNjb3BlIjoiZGlzY29yZCIsInRyYW5zcG9ydCI6ImR1YWwifSx7InNvdXJjZSI6IjFhOWM3NzQ5YzM1MTE3MmEyODkwNWIxNDgzMWVmOGIzNDE2NWI3YWMyYTBjNmQyM2Q1NDZmYTVmMjYyMTZkYzQiLCJzY29wZSI6InlvdXR1YmUiLCJ0cmFuc3BvcnQiOiJ0Y3AifSx7InNvdXJjZSI6IjFhOWM3NzQ5YzM1MTE3MmEyODkwNWIxNDgzMWVmOGIzNDE2NWI3YWMyYTBjNmQyM2Q1NDZmYTVmMjYyMTZkYzQiLCJzY29wZSI6InlvdXR1YmUiLCJ0cmFuc3BvcnQiOiJkdWFsIn0seyJzb3VyY2UiOiIxYTljNzc0OWMzNTExNzJhMjg5MDViMTQ4MzFlZjhiMzQxNjViN2FjMmEwYzZkMjNkNTQ2ZmE1ZjI2MjE2ZGM0Iiwic2NvcGUiOiJkaXNjb3JkIiwidHJhbnNwb3J0IjoidGNwIn0seyJzb3VyY2UiOiIxYTljNzc0OWMzNTExNzJhMjg5MDViMTQ4MzFlZjhiMzQxNjViN2FjMmEwYzZkMjNkNTQ2ZmE1ZjI2MjE2ZGM0Iiwic2NvcGUiOiJkaXNjb3JkIiwidHJhbnNwb3J0IjoiZHVhbCJ9LHsic291cmNlIjoiNTRkMTkzYjZiNjIyZDEzNDMzYzFlMWE2MWQxNDljYzYxNzEwN2JmNzYzOWQwNDQxOTdmZTQ2ODYxOTYyN2E2MyIsInNjb3BlIjoieW91dHViZSIsInRyYW5zcG9ydCI6InRjcCJ9LHsic291cmNlIjoiNTRkMTkzYjZiNjIyZDEzNDMzYzFlMWE2MWQxNDljYzYxNzEwN2JmNzYzOWQwNDQxOTdmZTQ2ODYxOTYyN2E2MyIsInNjb3BlIjoieW91dHViZSIsInRyYW5zcG9ydCI6ImR1YWwifSx7InNvdXJjZSI6IjU0ZDE5M2I2YjYyMmQxMzQzM2MxZTFhNjFkMTQ5Y2M2MTcxMDdiZjc2MzlkMDQ0MTk3ZmU0Njg2MTk2MjdhNjMiLCJzY29wZSI6ImRpc2NvcmQiLCJ0cmFuc3BvcnQiOiJ0Y3AifSx7InNvdXJjZSI6IjU0ZDE5M2I2YjYyMmQxMzQzM2MxZTFhNjFkMTQ5Y2M2MTcxMDdiZjc2MzlkMDQ0MTk3ZmU0Njg2MTk2MjdhNjMiLCJzY29wZSI6ImRpc2NvcmQiLCJ0cmFuc3BvcnQiOiJkdWFsIn0seyJzb3VyY2UiOiIxMjc3MDY2Njc5ODNhMzJhYjY4MjU1NTVjYTZlYmZiZDJlMWUzNDM4MmY1ZmNiYzc0ZjhlODgwOTM2YTkxMmFlIiwic2NvcGUiOiJ5b3V0dWJlIiwidHJhbnNwb3J0IjoidGNwIn0seyJzb3VyY2UiOiIxMjc3MDY2Njc5ODNhMzJhYjY4MjU1NTVjYTZlYmZiZDJlMWUzNDM4MmY1ZmNiYzc0ZjhlODgwOTM2YTkxMmFlIiwic2NvcGUiOiJ5b3V0dWJlIiwidHJhbnNwb3J0IjoiZHVhbCJ9LHsic291cmNlIjoiMTI3NzA2NjY3OTgzYTMyYWI2ODI1NTU1Y2E2ZWJmYmQyZTFlMzQzODJmNWZjYmM3NGY4ZTg4MDkzNmE5MTJhZSIsInNjb3BlIjoiZGlzY29yZCIsInRyYW5zcG9ydCI6InRjcCJ9LHsic291cmNlIjoiMTI3NzA2NjY3OTgzYTMyYWI2ODI1NTU1Y2E2ZWJmYmQyZTFlMzQzODJmNWZjYmM3NGY4ZTg4MDkzNmE5MTJhZSIsInNjb3BlIjoiZGlzY29yZCIsInRyYW5zcG9ydCI6ImR1YWwifSx7InNvdXJjZSI6IjQ3MWVkNzFjYTUyMmU3ZmQxMTc2ZDM0YjM1ZGIxOWQwMDkxMTNkMDkyODkzZTM4ODFkMGYwZTk5MjUzODA4MTAiLCJzY29wZSI6InlvdXR1YmUiLCJ0cmFuc3BvcnQiOiJ0Y3AifSx7InNvdXJjZSI6IjQ3MWVkNzFjYTUyMmU3ZmQxMTc2ZDM0YjM1ZGIxOWQwMDkxMTNkMDkyODkzZTM4ODFkMGYwZTk5MjUzODA4MTAiLCJzY29wZSI6InlvdXR1YmUiLCJ0cmFuc3BvcnQiOiJkdWFsIn0seyJzb3VyY2UiOiI0NzFlZDcxY2E1MjJlN2ZkMTE3NmQzNGIzNWRiMTlkMDA5MTEzZDA5Mjg5M2UzODgxZDBmMGU5OTI1MzgwODEwIiwic2NvcGUiOiJkaXNjb3JkIiwidHJhbnNwb3J0IjoidGNwIn0seyJzb3VyY2UiOiI0NzFlZDcxY2E1MjJlN2ZkMTE3NmQzNGIzNWRiMTlkMDA5MTEzZDA5Mjg5M2UzODgxZDBmMGU5OTI1MzgwODEwIiwic2NvcGUiOiJkaXNjb3JkIiwidHJhbnNwb3J0IjoiZHVhbCJ9XX0=","sha256":"778f015805ef5a1acf0c6bd08822f17da1a24aea9e501b93afdd564f05192986","signature":"upDVRXIk9USaMXzo+V08+/qt4ry8r+Cv4XNaqmYV3lTVY81h+CDP5gvr35E1iS/FiSWX/VSrD407B+IiFgD4ED6rH2eQxKE3IGK/Yfsqlj9xZ4PCj2sT6b6k6PRbnjaZiD0yRcyYtBkenh5t21F6/gDSg1kBiVcwEWdQw6Tr8V+mOxXXGlZBKaInneLS7X7AqLR2xXaLty1ZnPRtEwe0cprcvFvCtvjT5in/fKOqyx9xfRTSAad3kZ5h3emcHTHK4j9nogSePD5zPJeOXoLbBIxfxcL4SBD1Vizu+K8ZG6ChpRtu/AtHIsn0JPwBKQYz7Kg+tPgeINTM8teMUxHxHFHCAzGYTEaDTxOclXlewHkaZyzq5mdLECW187vEAZQy2r91NZ3uMx1uxJ6Rn7wqEFE54jNLC7g2uKNnH4L7iKaQLONYaFw27j6syBEbHqNI3W+HKEGkwJL0BMhO9OooCh7ByKFrfsVzSL+TEKdvrUMaTAKafH5KNhR0SpisE9sw5lST4ICFSpwXs6iOSDYxfrX+zO1GHDlqmocGkZeYdOryEtUS7PMy4TroONmRCmY/mUlKVTnn+Ez3tp8t+JZYuuah82oM1s+TbJLfkYixVqvtIwTmPGez0IPKjDaNhGp/cSkhT9fNJKyBvj2vF+PyR4p3UYsrB8+avTyeIpEvREU="}
+diff --git a/qa/windows-filled-check.mjs b/qa/windows-filled-check.mjs
+new file mode 100644
+index 0000000..4b5a9d9
+--- /dev/null
++++ b/qa/windows-filled-check.mjs
+@@ -0,0 +1,50 @@
++/* Native CDP harness addition, source-only until validated on the existing
++ * isolated Windows runner. No network request, no writes, no webview injection
++ * or mock backend. Existing actual evaluate/cdp adapter is passed by caller
++ * after the product's normal navigation has opened Control and rollback. */
++import assert from 'node:assert/strict';
++import fs from 'node:fs/promises';
++const pause=ms=>new Promise(r=>setTimeout(r,ms));
++export async function assertFilledWebView(evaluate, expected, fixtureFile, capture) {
++ const before=await fs.readFile(fixtureFile);
++ const scope='[data-testid="noir-service-diagnostics"]';
++ const select=async(id,value)=>{
++  assert.equal(await evaluate(`(() => {const e=document.querySelector('[data-testid="${id}"]');if(!e||e.disabled||![...e.options].some(o=>o.value===${JSON.stringify(value)}))return false;e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`),true);
++ };
++ const inspect=()=>evaluate(`(() => {const s=document.querySelector(${JSON.stringify(scope)});const f=s?.querySelector('[data-testid="diagnostic-result-filter"]');return {counts:s?.querySelector('[data-testid="diagnostic-filter-counts"]')?.innerText, optionTexts:f?[...f.options].map(x=>x.textContent.trim()):[],rows:s?.querySelectorAll('[role="table"][aria-label$=": отдельные проверки"] [role="row"]').length, youtube:s?.querySelector('[data-testid="service-outcome-comparison-youtube"]')?.innerText,discord:s?.querySelector('[data-testid="service-outcome-comparison-discord"]')?.innerText,focused:document.activeElement===f}})()`);
++ const check=async(slot,filter)=>{
++   const count=expected.counts[slot][filter];
++   let info;
++   for(let i=0;i<30;i++){
++     info=await inspect();if(info?.counts?.includes(`Слот ${slot},`)&&info.counts.includes(`показано ${count} из 28.`)&&info.rows===count)break;
++     await pause(250);
++   }
++   assert.ok(info.counts.includes(`Слот ${slot},`));assert.ok(info.counts.includes(`показано ${count} из 28.`));
++   assert.equal(info.rows,count);
++   assert.deepEqual(info.optionTexts,[
++    `Все результаты (${expected.counts[slot].all})`,
++    `Успешные проверки (${expected.counts[slot].successful})`,
++    `Требуют внимания (${expected.counts[slot].attention})`,
++    `Не проверено (${expected.counts[slot].skipped})`]);
++   for(const service of ['youtube','discord']){
++    const c=expected.comparison[service],text=info[service];
++    assert.ok(text.includes(`Успех в B, но не в A: ${c.gained} · успех в A, но не в B: ${c.lost}`));
++    assert.ok(text.includes(`Успех в обоих: ${c.bothSuccessful} · без успеха в обоих: ${c.neitherSuccessful} · не сравниваются: ${c.notComparable}`));
++    assert.ok(text.includes('Это наблюдения, а не рейтинг профилей.'));
++   }
++   return info;
++ };
++ for(const slot of ['A','B']){
++  await select('service-diagnostics-slot',slot);
++  for(const filter of ['all','successful','attention','skipped']){
++   await select('diagnostic-result-filter',filter);
++   await check(slot,filter);
++   await capture(slot+'-'+filter);
++  }
++  assert.equal(await evaluate(`(() => {const b=[...document.querySelectorAll(${JSON.stringify(scope+' button')})].find(x=>x.textContent.trim()==='Сбросить фильтр результатов');if(!b)return false;b.focus();b.click();return true})()`),true);
++  const info=await check(slot,'all');assert.ok(info.focused);
++ }
++ await select('service-diagnostics-slot','A'); await check('A','all');
++ assert.deepEqual(await fs.readFile(fixtureFile),before,'UI filtering must not mutate actual local store');
++ return {filled:true,slots:2,filters:8,comparisons:2,resetFocus:2,historyPreserved:true};
++}
+diff --git a/qa/windows-filled-smoke.ps1 b/qa/windows-filled-smoke.ps1
+new file mode 100644
+index 0000000..46ac98e
+--- /dev/null
++++ b/qa/windows-filled-smoke.ps1
+@@ -0,0 +1,36 @@
++# Standalone CI-only real filled history test, independent of the completed R2 empty test.
++$ErrorActionPreference='Stop'
++$PSNativeCommandUseErrorActionPreference=$true
++if($env:GITHUB_ACTIONS -cne 'true' -or -not $env:RUNNER_TEMP -or -not $env:QA_LOCAL_ZIP -or -not $env:QA_EXPECTED_SHA){throw 'Requires disposable hosted CI and verified candidate'}
++$root=Join-Path $env:RUNNER_TEMP 'Noir-Isolated-Filled-UI'
++if(Test-Path -LiteralPath $root){throw 'Existing synthetic fixture directory; refusing overwrite'}
++$qa=Join-Path $env:GITHUB_WORKSPACE 'qa-results'
++New-Item $root,$qa -ItemType Directory -ErrorAction Stop | Out-Null
++if((Get-FileHash -LiteralPath $env:QA_LOCAL_ZIP).Hash.ToLowerInvariant() -cne $env:QA_EXPECTED_SHA){throw 'Candidate digest mismatch'}
++Expand-Archive -LiteralPath $env:QA_LOCAL_ZIP -DestinationPath (Join-Path $root 'extract')
++$exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File)
++if($exes.Count -ne 1 -or $exes[0].VersionInfo.FileVersion -cne '1.3.9.0'){throw 'Expected one exact QA executable'}
++$exe=$exes[0].FullName;$install=$exes[0].Directory.FullName
++@{LastInstallationPath=$install;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $root 'settings.json')
++$fixture=Join-Path $env:GITHUB_WORKSPACE 'qa/filled-fixture/kinq-service-diagnostics-v1.json'
++$store=Join-Path $root 'kinq-service-diagnostics-v1.json'
++Copy-Item -LiteralPath $fixture -Destination $store
++$before=(Get-FileHash -LiteralPath $store).Hash
++$journal=Join-Path $root 'noir-action-journal-v1.txt'
++$beforePids=@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
++$env:QA_FILLED_ROOT=$root;$env:QA_OUT=$qa
++$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9224'
++$app=Start-Process $exe -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$root+'"') -PassThru
++try{
++ node qa/windows-filled-webview.mjs
++ if($app.HasExited){throw 'Actual candidate quit unexpectedly'}
++ $result=Get-Content -LiteralPath (Join-Path $qa 'filled-webview-result.json') -Raw | ConvertFrom-Json
++ if($result.slots -ne 2 -or $result.filters -ne 8 -or $result.comparisons -ne 2 -or $result.resetFocus -ne 2 -or $result.historyPreserved -ne $true){throw 'Filled UI evidence incomplete'}
++ if((Get-FileHash -LiteralPath $store).Hash -cne $before -or (Test-Path -LiteralPath $journal)){throw 'Read-only operations changed local history/journal'}
++ if(@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue | Where-Object Id -NotIn $beforePids).Count){throw 'Unexpected engine start'}
++}finally{
++ if(-not $app.HasExited){$app.Kill($true);$null=$app.WaitForExit(5000)}
++ $app.Dispose()
++}
++if((Get-FileHash -LiteralPath $store).Hash -cne $before){throw 'Fixture modified during process teardown'}
++Write-Host 'PASS actual filled persistence and two slots / eight filters / two comparisons / two focus resets'
+diff --git a/qa/windows-filled-webview.mjs b/qa/windows-filled-webview.mjs
+new file mode 100644
+index 0000000..e5b5629
+--- /dev/null
++++ b/qa/windows-filled-webview.mjs
+@@ -0,0 +1,50 @@
++// CI-only isolated synthetic persisted fixture. No live probes or profile changes.
++import fs from 'node:fs/promises';
++import path from 'node:path';
++import assert from 'node:assert/strict';
++import {assertFilledWebView} from './windows-filled-check.mjs';
++const root=process.env.QA_FILLED_ROOT, out=process.env.QA_OUT;
++assert.ok(root && path.isAbsolute(root) && out && path.isAbsolute(out));
++assert.equal(path.basename(root),'Noir-Isolated-Filled-UI');
++const store=path.join(root,'kinq-service-diagnostics-v1.json');
++const example=new URL('./filled-fixture/kinq-service-diagnostics-v1.json',import.meta.url);
++assert.deepEqual(await fs.readFile(store),await fs.readFile(example));
++const expected=JSON.parse(await fs.readFile(new URL('./filled-fixture/expectations.json',import.meta.url)));
++assert.equal(expected.synthetic,true);
++const sleep=ms=>new Promise(r=>setTimeout(r,ms));
++let target;
++for(let i=0;i<60;i++){
++ try { const list=await (await fetch('http://127.0.0.1:9224/json/list',{signal:AbortSignal.timeout(1000)})).json(); target=list.find(x=>x.type==='page' && x.url==='https://zapretmanager.local/index.html'); if(target)break; } catch {}
++ await sleep(1000);
++}
++if(!target)throw new Error('Published executable did not expose its WebView2 local entry within 60 seconds');
++const endpoint=new URL(target.webSocketDebuggerUrl);
++if(endpoint.protocol!=='ws:' || endpoint.hostname!=='127.0.0.1' || endpoint.port!=='9224')throw Error('Non-local or unexpected WebView debugging target');
++const ws=new WebSocket(endpoint);await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
++let id=0;const pending=new Map();const exceptions=[];
++ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id && pending.has(m.id)){const [ok,fail]=pending.get(m.id);pending.delete(m.id);if(m.error)fail(new Error(JSON.stringify(m.error)));else ok(m.result)} else if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.text)});
++const cdp=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;const t=setTimeout(()=>{pending.delete(n);reject(new Error(method+' timeout'))},10000);pending.set(n,[x=>{clearTimeout(t);resolve(x)},x=>{clearTimeout(t);reject(x)}]);ws.send(JSON.stringify({id:n,method,params}));});
++const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.text);return r.result.value;};
++
++try {
++ await cdp('Runtime.enable');await cdp('Page.enable');
++ let ready=false;
++ for(let i=0;i<60;i++){
++  ready=await evaluate(`!!document.querySelector('nav[aria-label="Основная навигация"]') && !!window.chrome?.webview`);
++  if(ready)break;await sleep(250);
++ }
++ assert.ok(ready);
++ assert.equal(await evaluate(`(() => {const button=[...document.querySelectorAll('nav button')].find(x=>x.getAttribute('aria-label')==='Контроль и откат');if(!button)return false;button.click();return true})()`),true);
++ for(let i=0;i<60;i++){
++  ready=await evaluate(`document.querySelector('[data-testid="diagnostic-filter-counts"]')?.innerText.includes('показано 28 из 28.')===true`);
++  if(ready)break;await sleep(250);
++ }
++ assert.ok(ready,'Actual isolated persisted fixture was not loaded');
++ const result=await assertFilledWebView(evaluate,expected,store,async key=>{
++   const shot=await cdp('Page.captureScreenshot',{format:'png'});
++   await fs.writeFile(path.join(out,'filled-'+key+'.png'),Buffer.from(shot.data,'base64'));
++ });
++ assert.equal(exceptions.length,0,JSON.stringify(exceptions));
++ await fs.writeFile(path.join(out,'filled-webview-result.json'),JSON.stringify({...result,synthetic:true,exceptions},null,2));
++ console.log(result);
++}finally{ws.close()}
+diff --git a/qa/windows-journal-check.mjs b/qa/windows-journal-check.mjs
+new file mode 100644
+index 0000000..a148b95
+--- /dev/null
++++ b/qa/windows-journal-check.mjs
+@@ -0,0 +1,18 @@
++// Test-only, closed byte-exact checks for the isolated manager fixture.
++// A navigation/filter read must not mutate bytes. The separately triggered
++// update check must append exactly one truthful event before the prior codes.
++import assert from 'node:assert/strict';
++import { createHash } from 'node:crypto';
++export const journalFixture = Buffer.from('CHECK_FAILED\nDIAGNOSTIC_COMPLETED\nUPDATE_CURRENT\nCHECK_FAILED', 'ascii');
++export function assertJournalUnchanged(actual, expected, phase) {
++  assert(Buffer.isBuffer(actual) && Buffer.isBuffer(expected) && actual.equals(expected),
++    'Unexpected action journal bytes during ' + phase);
++}
++export function verifyUpdateEvent(actual, outcome) {
++  const permitted = outcome === 'checked-no-update' ? ['UPDATE_CURRENT'] :
++    outcome === 'unavailable' ? ['CHECK_FAILED','CHECK_CANCELLED'] : [];
++  const selected = permitted.find(code => actual.equals(Buffer.concat([Buffer.from(code+'\n','ascii'), journalFixture])));
++  assert(selected, 'Explicit updater must prepend exactly one allowed result; outcome=' + outcome);
++  return selected;
++}
++export function journalHash(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+diff --git a/qa/windows-journal-check.test.mjs b/qa/windows-journal-check.test.mjs
+new file mode 100644
+index 0000000..2c92f5d
+--- /dev/null
++++ b/qa/windows-journal-check.test.mjs
+@@ -0,0 +1,26 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { journalFixture,assertJournalUnchanged,verifyUpdateEvent,journalHash } from './windows-journal-check.mjs';
++function append(code) { return Buffer.concat([Buffer.from(code+'\n','ascii'),journalFixture]); }
++test('exact fixture stays byte-identical across navigation and filtering', () => {
++ assertJournalUnchanged(Buffer.from(journalFixture),journalFixture,'filter');
++ assert.throws(()=>assertJournalUnchanged(append('UPDATE_CURRENT'),journalFixture,'filter'),/Unexpected action journal bytes/);
++ assert.throws(()=>assertJournalUnchanged(Buffer.from(journalFixture.toString().replaceAll('\n','\r\n')),journalFixture,'filter'));
++});
++test('successful catalog check must prepend exactly one current-version code', () => {
++ assert.equal(verifyUpdateEvent(append('UPDATE_CURRENT'),'checked-no-update'),'UPDATE_CURRENT');
++ for(const bad of [journalFixture,append('CHECK_FAILED'),append('UPDATE_VERIFIED'),Buffer.concat([Buffer.from('UPDATE_CURRENT\n'),append('UPDATE_CURRENT')]),Buffer.from('UPDATE_CURRENT\nCHECK_FAILED')])
++  assert.throws(()=>verifyUpdateEvent(bad,'checked-no-update'),/exactly one/);
++});
++test('unavailable catalog must prepend exactly one failure or cancellation, not success', () => {
++ for(const code of ['CHECK_FAILED','CHECK_CANCELLED'])assert.equal(verifyUpdateEvent(append(code),'unavailable'),code);
++ assert.throws(()=>verifyUpdateEvent(append('UPDATE_CURRENT'),'unavailable'));
++ assert.throws(()=>verifyUpdateEvent(append('CHECK_FAILED'),'unexpected'));
++});
++test('after-updater bytes retained exactly across soak', () => {
++ const after=append('UPDATE_CURRENT');
++ assertJournalUnchanged(Buffer.from(after),after,'soak');
++ assert.throws(()=>assertJournalUnchanged(journalFixture,after,'soak'));
++ assert.throws(()=>assertJournalUnchanged(Buffer.concat([after,Buffer.from('\nCHECK_FAILED')]),after,'soak'));
++ assert.notEqual(journalHash(journalFixture),journalHash(after));
++});
+diff --git a/qa/windows-package-candidate.ps1 b/qa/windows-package-candidate.ps1
+index 8b97a93..bbb942e 100644
+--- a/qa/windows-package-candidate.ps1
++++ b/qa/windows-package-candidate.ps1
+@@ -8,7 +8,7 @@ Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download
+ if((Get-FileHash $priorZip).Hash.ToLowerInvariant() -ne 'f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'){throw 'Previous package hash mismatch'}
+ Expand-Archive $priorZip (Join-Path $root 'extract')
+ $old=Join-Path $root 'extract/KINQ-NOIR-Windows-1.1-PUBLIC'
+-$folder=Join-Path $root 'KINQ-NOIR-Windows-1.3.8-PUBLIC'
++$folder=Join-Path $root 'KINQ-NOIR-Windows-1.3.9-PUBLIC'
+ Move-Item $old $folder
+ $pub=Join-Path $root 'publish'
+ dotnet publish ZapretManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
+@@ -18,7 +18,7 @@ foreach($name in 'LICENSE','THIRD-PARTY-NOTICES.md','SOURCE-NOTICES.txt','PROFIL
+ Copy-Item 'docs' (Join-Path $folder 'docs') -Recurse -Force
+ $start=Join-Path $folder '00-НАЧАТЬ-ЗДЕСЬ.txt'
+ @'
+-KINQ NOIR 1.3.8 — Windows 10/11 x64 (локальный кандидат, не опубликован)
++KINQ NOIR 1.3.9 — Windows 10/11 x64 (локальный кандидат, не опубликован)
+ 
+ 1. Распакуйте весь архив в постоянную папку, запустите ZapretManager.exe.
+ 2. При первом запуске папка из распакованного комплекта определяется автоматически. Если папка не найдена, откройте «Компоненты» → «Ещё» → «Подключить папку». Включение сетевого профиля требует отдельного действия пользователя.
+@@ -32,7 +32,7 @@ dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- generate
+ $manifest=Join-Path $folder 'SHA256SUMS.txt'
+ Remove-Item $manifest -Force
+ Get-ChildItem $folder -Recurse -File | Sort-Object FullName | ForEach-Object {"$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath($folder,$_.FullName).Replace([char]92,[char]47))"} | Set-Content -Encoding utf8 $manifest
+-$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.3.8-PUBLIC.zip'
++$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.3.9-PUBLIC.zip'
+ Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
+ $sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
+ "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')
+diff --git a/qa/windows-release-smoke.ps1 b/qa/windows-release-smoke.ps1
+index f6c4ffb..a35cbf9 100644
+--- a/qa/windows-release-smoke.ps1
++++ b/qa/windows-release-smoke.ps1
+@@ -16,14 +16,14 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
+ }
+ try {
+  $zip=Join-Path $root 'release.zip'
+- if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.8 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
++ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.9 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+  $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
+  if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
+  if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
+  Expand-Archive $zip (Join-Path $root 'extract') -Force
+  $exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File);if($exes.Count -ne 1){throw 'Expected one published application'};$manager=$exes[0].FullName;$install=$exes[0].Directory.FullName;$bin=Join-Path $install 'bin';$engine=Join-Path $bin 'winws2.exe'
+  $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
+- if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.8.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
++ if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.9.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
+  $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($env:QA_LOCAL_ZIP){
+    $stockCount=@($profiles | Where-Object Name -NotMatch '^kinq-split-').Count
+    $generatedCount=@($profiles | Where-Object Name -Match '^kinq-split-').Count
+@@ -145,10 +145,33 @@ try {
+    $summary.oldFilesPreserved=$existing.Count
+  }
+  @{LastInstallationPath=$attachedInstall;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
++ if($env:QA_LOCAL_ZIP){
++   $journal=Join-Path $settings 'noir-action-journal-v1.txt'
++   [IO.File]::WriteAllText($journal,"CHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED",[Text.UTF8Encoding]::new($false))
++   $journalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
++   $env:QA_JOURNAL_PATH=$journal
++   $env:QA_JOURNAL_FIXTURE='1'
++ }
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
+  $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
+  try {
+   node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-webview.mjs');$exit=$LASTEXITCODE
++  if($exit -ne 0){throw "Actual WebView2 test failed (exit $exit)"}
++  if($env:QA_LOCAL_ZIP){
++   $webview=Get-Content -LiteralPath (Join-Path $qa 'webview-result.json') -Raw | ConvertFrom-Json
++   $evidence=$webview.journal
++   if($null -eq $evidence -or $evidence.filteringPreserved -ne $true -or $evidence.soakPreserved -ne $true -or
++      @($evidence.filteredPages).Count -ne 2 -or 'Компоненты' -cnotin $evidence.filteredPages -or 'Контроль и откат' -cnotin $evidence.filteredPages -or
++      $evidence.initialSha256 -cne $journalHash){throw 'Missing independent read-only journal/filter verification'}
++   $allowed=if($webview.updateOutcome -ceq 'checked-no-update'){@('UPDATE_CURRENT')}elseif($webview.updateOutcome -ceq 'unavailable'){@('CHECK_FAILED','CHECK_CANCELLED')}else{@()}
++   if($evidence.updaterCode -cnotin $allowed){throw 'Explicit updater emitted an unexpected journal event'}
++   $expectedCodes=$evidence.updaterCode+"`nCHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED"
++   if([IO.File]::ReadAllText($journal,[Text.Encoding]::ASCII) -cne $expectedCodes){throw 'Explicit update or soak changed journal beyond the single expected event'}
++   $finalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
++   if($evidence.afterUpdateSha256 -cne $finalHash -or $evidence.afterSoakSha256 -cne $finalHash){throw 'Action journal bytes did not match update/soak evidence'}
++   $summary.actionJournalPreserved=$true
++   $summary.actionJournalUpdaterCode=$evidence.updaterCode
++  }
+   if($env:QA_LOCAL_ZIP){
+    $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
+    $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
+diff --git a/qa/windows-webview.mjs b/qa/windows-webview.mjs
+index 0b8a084..87b50af 100644
+--- a/qa/windows-webview.mjs
++++ b/qa/windows-webview.mjs
+@@ -1,7 +1,16 @@
+ // Test the actual published EXE via WebView2's loopback debugging port, in an isolated QA directory.
+ import fs from 'node:fs/promises';
+ import path from 'node:path';
++import {journalFixture,assertJournalUnchanged,verifyUpdateEvent,journalHash} from './windows-journal-check.mjs';
+ const out=process.env.QA_OUT;
++const verifyJournal=process.env.QA_JOURNAL_FIXTURE === '1';
++const journalPath=process.env.QA_JOURNAL_PATH;
++let journalEvidence=null, afterUpdater=null;
++if(verifyJournal){
++ if(!journalPath || !path.isAbsolute(journalPath))throw new Error('Isolated journal path missing');
++ assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before application navigation');
++ journalEvidence={initialSha256:journalHash(journalFixture),filteredPages:[]};
++}
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ let target;
+ for(let i=0;i<60;i++){
+@@ -28,11 +37,37 @@ try{
+   if(!info.active?.startsWith(name)||!info.main?.trim())throw new Error('Page did not render: '+name);
+   results.push({name,active:info.active,mainTextLength:info.main.length});
+   {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
++  if(verifyJournal && (name==='Компоненты' || name==='Контроль и откат')){
++   assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before opening '+name);
++   const open=await evaluate(`(() => {const button=[...document.querySelectorAll('main button')].find(x=>x.innerText.trim()==='Журнал действий');if(!button||button.disabled)return false;button.click();return true})()`);
++   if(!open)throw new Error('Action journal unavailable on '+name);
++   let ready=false;
++   for(let i=0;i<30;i++){
++    ready=await evaluate(`!![...document.querySelectorAll('dialog[open] button')].find(b=>b.innerText.trim()==='Диагностика (1)')`);
++    if(ready)break;await sleep(250);
++   }
++   if(!ready)throw new Error('Journal fixture categories missing on '+name);
++   for(const [label,count,total] of [['Диагностика (1)',1,4],['Обновления (3)',3,4],['Все (4)',4,4]]){
++    const clicked=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});if(!b)return false;b.click();return true})()`);
++    if(!clicked)throw new Error('Missing category '+label);await sleep(150);
++    const detail=await evaluate(`(() => {const d=document.querySelector('dialog[open]'),b=[...d.querySelectorAll('button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});return {count:d.querySelectorAll('ol li').length,pressed:b?.getAttribute('aria-pressed'),text:d.innerText}})()`);
++    if(detail.count!==count||detail.pressed!=='true'||!detail.text.includes('Показано '+count+' из '+total))throw new Error('Incorrect journal count '+JSON.stringify(detail));
++   }
++   const closed=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()==='Закрыть');if(!b)return false;b.click();return true})()`);
++   if(!closed)throw new Error('Action journal close missing');await sleep(250);
++   assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'after closing '+name);
++   journalEvidence.filteredPages.push(name);
++   results.at(-1).actionJournalCategoryControls=true;
++  }
+   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
+   if(name==='Компоненты'){
+    const catalog=await evaluate(`(() => {const section=[...document.querySelectorAll('article')].find(x=>x.querySelector('h2')?.innerText==='Каталог стратегий');return section ? {button:[...section.querySelectorAll('button')].some(b=>b.innerText==='Проверить каталог'),text:section.innerText}:null})()`);
+    if(!catalog?.button || !catalog.text.includes('доверенным ключом'))throw new Error('Signed strategy catalogue control missing');
+    results.at(-1).strategyCatalogControls=true;
++   if(process.env.QA_JOURNAL_FIXTURE === '1'){
++    const version=await evaluate(`(() => ({title:document.querySelector('.kinq-update-card h2')?.innerText,changelog:document.querySelector('.kinq-candidate-changelog summary')?.innerText}))()`);
++    if(version.title!=='KINQ NOIR · 1.3.9'||version.changelog!=='Изменения версии 1.3.9')throw new Error('Candidate version or changelog mismatch '+JSON.stringify(version));
++   }
+   }
+   if(name==='Контроль и откат'){
+    const diagnostics=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return section ? {buttons:[...section.querySelectorAll('button')].map(b=>b.innerText),text:section.innerText}:null})()`);
+@@ -48,6 +83,26 @@ try{
+    if(!trendControls)throw new Error('Empty diagnostic observation history or limitations missing');
+    results.at(-1).diagnosticObservationControls=true;
+ 
++   let emptyReady=false;
++   for(let i=0;i<30;i++){
++    emptyReady=await evaluate(`document.querySelector('[data-testid="diagnostic-filter-counts"]')?.innerText.includes('Слот A: сохранённых отдельных результатов пока нет.')===true`);
++    if(emptyReady)break;await sleep(250);
++   }
++   if(!emptyReady)throw new Error('Empty slot A was not identified explicitly');
++   const filtered=await evaluate(`(() => {const filter=document.querySelector('[data-testid="diagnostic-result-filter"]');if(!filter)return false;filter.value='attention';filter.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
++   if(!filtered)throw new Error('Diagnostic filter unavailable');await sleep(250);
++   const reset=await evaluate(`(() => {const b=[...document.querySelectorAll('main button')].find(x=>x.innerText.trim()==='Сбросить фильтр результатов');if(!b)return false;b.focus();b.click();return true})()`);
++   if(!reset)throw new Error('Diagnostic filter reset unavailable');await sleep(250);
++   const focus=await evaluate(`(() => {const f=document.querySelector('[data-testid="diagnostic-result-filter"]');return f?.value==='all' && document.activeElement===f && ![...document.querySelectorAll('main button')].some(b=>b.innerText.trim()==='Сбросить фильтр результатов')})()`);
++   if(!focus)throw new Error('Diagnostic filter reset or focus return failed');
++   const switchSlot=await evaluate(`(() => {const f=document.querySelector('[data-testid="service-diagnostics-slot"]');if(!f)return false;f.value='B';f.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
++   if(!switchSlot)throw new Error('Diagnostic slot selector missing');await sleep(250);
++   const emptyB=await evaluate(`document.querySelector('[data-testid="diagnostic-filter-counts"]')?.innerText.includes('Слот B: сохранённых отдельных результатов пока нет.')===true`);
++   if(!emptyB)throw new Error('Empty slot B was not identified explicitly');
++   await evaluate(`(() => {const f=document.querySelector('[data-testid="service-diagnostics-slot"]');f.value='A';f.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
++   if(verifyJournal)assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'after diagnostic result filter and slot reset');
++   results.at(-1).diagnosticFilterEmptyReset=true;
++
+    // Do not trigger provider traffic or change the isolated fixture.
+   }
+  }
+@@ -87,6 +142,11 @@ try{
+  if((!brand.svg && (!brand.image.length || !brand.image.every(x=>x.loaded))) || /PRIVATE EDITION/i.test(brand.privateBadge||'')) throw new Error('Public branding logo/label check failed: '+JSON.stringify(brand));
+  // The first-party static catalog may not yet be deployed on main for QA builds.
+  // Verify the real button terminates, differentiating checked/no-update from unavailable.
++ if(verifyJournal){
++  assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before explicit update check');
++  if(journalEvidence.filteredPages.length!==2)throw new Error('Both journal entry points must be tested');
++  journalEvidence.filteringPreserved=true;
++ }
+  const clicked=await evaluate(`(() => {const button=document.querySelector('[data-testid="kinq-check-updates"]'); if(!button || button.disabled)return false;button.click();return true})()`);
+  if(!clicked)throw new Error('Update check button unavailable in Settings');
+  let updateStatus='',updateOutcome='';
+@@ -98,6 +158,11 @@ try{
+  }
+  if(!updateOutcome)throw new Error('Update check did not reach a truthful terminal state: '+updateStatus);
+  if(updateOutcome==='unavailable')console.warn('Live catalog not confirmed: '+updateStatus+'; do not mark stable until owner publishes catalog and live check passes.');
++ if(verifyJournal){
++  afterUpdater=await fs.readFile(journalPath);
++  journalEvidence.updaterCode=verifyUpdateEvent(afterUpdater,updateOutcome);
++  journalEvidence.afterUpdateSha256=journalHash(afterUpdater);
++ }
+  const shot=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-update-check.png'),Buffer.from(shot.data,'base64'));
+  // Soak: exercise real app navigation repeatedly for 10 minutes, watching for JS exceptions or blank pages.
+  const duration=600000,start=Date.now();let cycles=0,navigations=0;
+@@ -112,7 +177,12 @@ try{
+   cycles++;await sleep(2000);
+  }
+  const soak={seconds:Math.round((Date.now()-start)/1000),cycles,navigations,exceptions:exceptions.length};console.log('10-minute navigation soak',JSON.stringify(soak));
+- await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions},null,2));
++ if(verifyJournal){
++  assertJournalUnchanged(await fs.readFile(journalPath),afterUpdater,'after navigation soak');
++  journalEvidence.afterSoakSha256=journalHash(afterUpdater);
++  journalEvidence.soakPreserved=true;
++ }
++ await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions,journal:journalEvidence},null,2));
+  console.log('Actual WebView2 application pages rendered:',results.length,'of',expected.length,'exceptions:',exceptions.length);
+  if(exceptions.length)throw new Error('WebView2 runtime reported uncaught exceptions');
+ } finally { ws.close(); }
