@@ -1,0 +1,114 @@
+name: Windows 1.4.0 R2 stock isolated QA (NOT FOR RELEASE; app metadata 1.3.9)
+on:
+  push:
+    branches: [qa/1.4.0-r2-stock-native]
+    paths: ['.github/workflows/noir140-r2-stock-isolated.yml']
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Materialize exact 1.4.0 stock patch (CI-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.autocrlf false
+          git checkout-index --force --all
+          git merge-base --is-ancestor 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD
+          expected=$(printf '%s\n' '.github/workflows/noir140-r2-stock-isolated.yml' 'win-1.4.0-R2-stock-combined.patch' | sort)
+          actual=$(git diff --name-only 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD | sort)
+          test "$actual" = "$expected"
+          echo '7f051a3cf57df64f9e481c14673c7ede3ccb925b4828421e243a44cc52c3cc9e  win-1.4.0-R2-stock-combined.patch' | sha256sum -c -
+          git apply --check --cached win-1.4.0-R2-stock-combined.patch
+          git apply --cached win-1.4.0-R2-stock-combined.patch
+          git checkout-index --force --all
+          while IFS= read -r path; do
+            test "$(git hash-object --no-filters "$path")" = "$(git rev-parse ":$path")" || { echo "Byte mismatch: $path"; exit 1; }
+          done < <(git diff --cached --name-only)
+          test "$(git diff --cached --name-only | wc -l)" -eq 27
+          git diff --cached --check
+          git diff --cached --exit-code -- updates
+          git diff --cached --stat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Isolated journal test harness fixtures
+        run: node --test qa/windows-journal-check.test.mjs
+      - name: Web interface tests
+        working-directory: Preview/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+      - name: Static catalog generator fixtures
+        shell: pwsh
+        run: ./qa/windows-catalog-generator-tests.ps1
+      - name: Native Windows tests
+        run: dotnet test Tests/ZapretManager.Tests.csproj -c Release --logger "trx;LogFileName=windows-tests.trx" --results-directory qa-results
+      - name: Upload source test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-source-test-results
+          path: qa-results
+          if-no-files-found: warn
+  package-and-smoke:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Materialize exact 1.4.0 stock patch (CI-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.autocrlf false
+          git checkout-index --force --all
+          git merge-base --is-ancestor 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD
+          expected=$(printf '%s\n' '.github/workflows/noir140-r2-stock-isolated.yml' 'win-1.4.0-R2-stock-combined.patch' | sort)
+          actual=$(git diff --name-only 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD | sort)
+          test "$actual" = "$expected"
+          echo '7f051a3cf57df64f9e481c14673c7ede3ccb925b4828421e243a44cc52c3cc9e  win-1.4.0-R2-stock-combined.patch' | sha256sum -c -
+          git apply --check --cached win-1.4.0-R2-stock-combined.patch
+          git apply --cached win-1.4.0-R2-stock-combined.patch
+          git checkout-index --force --all
+          while IFS= read -r path; do
+            test "$(git hash-object --no-filters "$path")" = "$(git rev-parse ":$path")" || { echo "Byte mismatch: $path"; exit 1; }
+          done < <(git diff --cached --name-only)
+          test "$(git diff --cached --name-only | wc -l)" -eq 27
+          git diff --cached --check
+          git diff --cached --exit-code -- updates
+          git diff --cached --stat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build candidate from current sources and verified original engine
+        shell: pwsh
+        run: ./qa/windows-package-candidate.ps1
+      - name: Test candidate ZIP, full verified strategy pack, driver and actual UI
+        shell: pwsh
+        run: ./qa/windows-release-smoke.ps1
+      - name: Upload QA results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-candidate-qa
+          path: qa-results
+          if-no-files-found: warn
+      - name: Upload tested candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-140-stock-QA-NOT-FOR-RELEASE
+          path: candidate-dist
