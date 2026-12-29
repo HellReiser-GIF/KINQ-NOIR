@@ -1,0 +1,472 @@
+diff --git a/.github/workflows/windows-candidate.yml b/.github/workflows/windows-candidate.yml
+index 908da45..b185bff 100644
+--- a/.github/workflows/windows-candidate.yml
++++ b/.github/workflows/windows-candidate.yml
+@@ -1,7 +1,7 @@
+-name: Windows 1.3.8 candidate build and QA
++name: Windows 1.3.9 candidate build and QA
+ on:
+   push:
+-    branches: [qa/windows-1.2-rc, release-prep/windows-1.3.2, release-prep/windows-1.3.3, feature/expanded-service-diagnostics, release-prep/windows-1.3.5, release-prep/windows-1.3.8]
++    branches: [qa/windows-1.2-rc, release-prep/windows-1.3.2, release-prep/windows-1.3.3, feature/expanded-service-diagnostics, release-prep/windows-1.3.5, release-prep/windows-1.3.8, release-prep/windows-1.3.9]
+   workflow_dispatch:
+ permissions:
+   contents: read
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7ad196f..61f7743 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,12 @@
+ 
+ Статус на 29.12.2026: 1.3.8 — последний публичный стабильный выпуск. 1.3.6 и 1.3.7 также опубликованы. Все три номера синхронизированы для Windows, Android и Android TV.
+ 
++## 1.3.9 — предварительный кандидат R1 (не опубликован)
++
++- В локальном журнале действий фильтры «Все», «Обновления», «Диагностика» с количеством записей и отдельным пустым состоянием. Сохраняются порядок, повторы и локальная ограниченная история; выбор фильтра ничего не изменяет и не вызывает сетевых запросов.
++- Очистка после явного подтверждения по-прежнему удаляет весь локальный журнал. Формат хранения, сетевые стратегии и проверка подписей не изменены.
++- Согласованные метаданные кандидата 1.3.9; стабильные каталоги загрузки продолжают указывать 1.3.8. До выпуска обязательны полный CI, проверка обновления с 1.3.8 и новый совместимый подписанный каталог стратегий. Фактический новый релиз пока отсутствует.
++
+ ## 1.3.8 — стабильный выпуск
+ Опубликован: 2026-12-29T03:18:08Z · [GitHub Release](https://github.com/HellReiser-GIF/KINQ-NOIR/releases/tag/windows-v1.3.8)
+ 
+diff --git a/Preview/web/src/App.tsx b/Preview/web/src/App.tsx
+index 408d941..0dc6779 100644
+--- a/Preview/web/src/App.tsx
++++ b/Preview/web/src/App.tsx
+@@ -336,7 +336,7 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
+           <Select label="Демо-сценарий" className="scenario-select" value={state.scenario} options={scenarios}
+             onChange={value => switchScenario(value as Scenario)} /></>}
+           <div className="kinq-owner"><svg className="kinq-avatar" role="img" aria-label="Логотип KINQ NOIR" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#14111e"/><path d="M128 19 223 73V183L128 237 33 183V73Z" fill="#281d45" stroke="#bda7ff" strokeWidth="6"/><path d="M83 183V73h22l69 110h-25l-44-71v71Z" fill="#d5c7ff"/><path d="M174 73v68l-22-35V73Z" fill="#d5c7ff"/></svg><div><strong>KINQ</strong><small>PUBLIC EDITION</small></div></div>
+-          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '1.3.8'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
++          <div className="sidebar-meta"><span>NOIR {state.components.manager.installed || '—'} · Windows</span><IconButton label="О приложении" icon={CircleHelp} kind="quiet" onClick={() => about(workspace)} /></div>
+         </div>
+       </aside>
+       <div className="workspace">
+diff --git a/Preview/web/src/action-journal.ts b/Preview/web/src/action-journal.ts
+index 1a42004..3a44e57 100644
+--- a/Preview/web/src/action-journal.ts
++++ b/Preview/web/src/action-journal.ts
+@@ -12,8 +12,17 @@ const labels: Readonly<Record<string, string>> = Object.freeze({
+   DIAGNOSTIC_FAILED: 'Диагностика не завершена',
+   DIAGNOSTIC_CANCELLED: 'Диагностика отменена',
+ });
+-export function actionHistoryLabels(value: unknown): string[] | null {
++export type ActionHistoryCategory = 'all' | 'updates' | 'diagnostics';
++export type ActionHistoryRow = { label: string; category: Exclude<ActionHistoryCategory, 'all'> };
++const diagnosticCodes = new Set(['DIAGNOSTIC_COMPLETED', 'DIAGNOSTIC_FAILED', 'DIAGNOSTIC_CANCELLED']);
++export function actionHistoryRows(value: unknown): ActionHistoryRow[] | null {
+   if (!Array.isArray(value) || value.length > 24) return null;
+   if (!value.every(x => typeof x === 'string' && Object.hasOwn(labels, x))) return null;
+-  return value.map(x => labels[x]);
++  return value.map(x => ({ label: labels[x], category: diagnosticCodes.has(x) ? 'diagnostics' : 'updates' }));
++}
++export function filterActionHistory(rows: readonly ActionHistoryRow[], category: ActionHistoryCategory): ActionHistoryRow[] {
++  return rows.filter(row => category === 'all' || row.category === category);
++}
++export function actionHistoryLabels(value: unknown): string[] | null {
++  return actionHistoryRows(value)?.map(row => row.label) ?? null;
+ }
+diff --git a/Preview/web/src/pages/KinqUpdate.tsx b/Preview/web/src/pages/KinqUpdate.tsx
+index d6cc7a7..3ab2b38 100644
+--- a/Preview/web/src/pages/KinqUpdate.tsx
++++ b/Preview/web/src/pages/KinqUpdate.tsx
+@@ -10,7 +10,7 @@ type UpdateResult = {
+ 
+ export function KinqUpdate() {
+   const ctx = useWorkspace();
+-  const version = ctx.state.components.manager.installed || '1.3.8';
++  const version = ctx.state.components.manager.installed || '—';
+   const [busy, setBusy] = useState(false);
+   const [result, setResult] = useState<UpdateResult | null>(null);
+   const [error, setError] = useState<string | null>(null);
+@@ -85,14 +85,11 @@ export function KinqUpdate() {
+       {!busy && removed && <p className="muted">Загруженное обновление удалено. Установленная версия не изменилась.</p>}
+       {checkedAt && <p className="muted">Последняя проверка в этом окне: {checkedAt.toLocaleString('ru-RU')}</p>}
+     </div>
+-    {!ctx.preview && version === '1.3.8' && <details className="kinq-candidate-changelog">
+-      <summary>Изменения версии 1.3.8</summary>
+-      <ul><li>История полных ручных проверок с количеством ответов, пропусков и измеренным временем.</li>
+-        <li>Более понятные состояния диагностики, таблица и визуальные полосы наблюдений.</li>
+-        <li>Уточнение состояния обновления, времени проверки и проверенной суммы загруженного архива.</li>
+-        <li>Расширенные проверки YouTube и Discord, раздельные счётчики результатов и ответов.</li>
+-        <li>Фильтры измерений и быстрый поиск по разделам приложения.</li>
+-        <li>Локальный журнал результатов обновлений и ручной диагностики.</li></ul>
++    {!ctx.preview && version === '1.3.9' && <details className="kinq-candidate-changelog">
++      <summary>Изменения версии 1.3.9</summary>
++      <ul><li>В журнале действий фильтры по обновлениям и диагностике: количество записей видно сразу.</li>
++        <li>Выбор категории сохраняет исходные записи и не запускает проверку сети.</li>
++        <li>Очистка всего журнала по-прежнему требует подтверждения.</li></ul>
+       <p className="muted">Ответы проверенных узлов не гарантируют работу воспроизведения видео или голосового чата.</p>
+     </details>}
+     <ActionHistoryButton disabled={busy} />
+diff --git a/Preview/web/src/pages/Settings.tsx b/Preview/web/src/pages/Settings.tsx
+index afe0818..8f3527f 100644
+--- a/Preview/web/src/pages/Settings.tsx
++++ b/Preview/web/src/pages/Settings.tsx
+@@ -121,7 +121,7 @@ export function openLicenses(workspace: Workspace) {
+ }
+ 
+ export function about(workspace: Workspace) {
+-  const version = workspace.state.components.manager.installed || '1.3.8';
++  const version = workspace.state.components.manager.installed || '—';
+   workspace.dialog({
+     title: 'О KINQ NOIR',
+     description: workspace.preview ? 'ZapretManager 2.0 Preview · интерактивный прототип интерфейса.' : `Версия ${version}`,
+diff --git a/Preview/web/src/ui/ActionHistoryButton.tsx b/Preview/web/src/ui/ActionHistoryButton.tsx
+index 9d40565..192d363 100644
+--- a/Preview/web/src/ui/ActionHistoryButton.tsx
++++ b/Preview/web/src/ui/ActionHistoryButton.tsx
+@@ -1,29 +1,44 @@
+ import { History } from 'lucide-react';
+ import { useState } from 'react';
+-import { Button } from './primitives';
++import { Button, Segmented } from './primitives';
+ import { confirm, useWorkspace } from '../workspace';
+ import { ScrollArea } from './ScrollArea';
+-import { actionHistoryLabels } from '../action-journal';
++import { actionHistoryRows, filterActionHistory, type ActionHistoryCategory, type ActionHistoryRow } from '../action-journal';
++
++const categories: {value: ActionHistoryCategory; label: string}[] = [
++  {value:'all', label:'Все'}, {value:'updates', label:'Обновления'}, {value:'diagnostics', label:'Диагностика'},
++];
++function ActionHistoryList({ rows }: { rows: ActionHistoryRow[] | null }) {
++  const [category, setCategory] = useState<ActionHistoryCategory>('all');
++  if (rows === null) return <p role="status">Не удалось прочитать локальный журнал действий.</p>;
++  const visible = filterActionHistory(rows, category);
++  return <>
++    <Segmented label="Категория действий" value={category} items={categories.map(item => ({
++      value:item.value, label:`${item.label} (${filterActionHistory(rows,item.value).length})`,
++    }))} onChange={value => { if (categories.some(item => item.value === value)) setCategory(value as ActionHistoryCategory); }} />
++    <p role="status" className="muted">Показано {visible.length} из {rows.length}</p>
++    {visible.length ? <ol>{visible.map((row,i) => <li key={i}>{row.label}</li>)}</ol>
++      : <p className="muted">{rows.length ? 'В этой категории пока нет записей.' : 'История пока пуста.'}</p>}
++  </>;
++}
+ 
+ // Shared entry point; no diagnostic results or update metadata are returned by this journal.
+ export function ActionHistoryButton({ disabled = false }: { disabled?: boolean }) {
+   const ctx = useWorkspace();
+   const [historyBusy, setHistoryBusy] = useState(false);
+-  function openHistoryDialog(names: string[] | null) {
++  function openHistoryDialog(rows: ActionHistoryRow[] | null) {
+     ctx.dialog({
+       title: 'Журнал действий',
+       description: 'До 24 последних результатов обновлений и диагностики, только на этом устройстве. Без адресов, версий, времени, настроек или текста ошибок.',
+       body: close => <>
+         <ScrollArea label="Журнал действий" className="report-scroll">
+           <div className="dialog-content">
+-            {names === null ? <p role="status">Не удалось прочитать локальный журнал действий.</p>
+-              : names.length ? <ol>{names.map((name,i) => <li key={i}>{name}</li>)}</ol>
+-              : <p className="muted">История пока пуста.</p>}
++            <ActionHistoryList rows={rows} />
+           </div>
+         </ScrollArea>
+         <footer className="dialog-actions">
+           <Button onClick={close}>Закрыть</Button>
+-          {!ctx.preview && ctx.invoke && <Button disabled={names?.length === 0} kind="quiet" onClick={() => {
++          {!ctx.preview && ctx.invoke && <Button disabled={rows?.length === 0} kind="quiet" onClick={() => {
+             close();
+             confirm(ctx, 'Очистить журнал действий?', 'Удаляются только записи журнала действий. Установленная программа, настройки и подробные результаты диагностики не изменятся.', 'Очистить', () => {
+               void ctx.invoke!<{cleared:boolean}>({operation:'kinqActionHistoryClear', payload:{confirmed:true}})
+@@ -43,7 +58,7 @@ export function ActionHistoryButton({ disabled = false }: { disabled?: boolean }
+     setHistoryBusy(true);
+     try {
+       const events = ctx.preview || !ctx.invoke ? [] : await ctx.invoke<unknown>({operation:'kinqActionHistoryGet', payload:{}});
+-      openHistoryDialog(actionHistoryLabels(events));
++      openHistoryDialog(actionHistoryRows(events));
+     } catch { openHistoryDialog(null); }
+     finally { setHistoryBusy(false); }
+   }
+diff --git a/Preview/web/tests/action-journal.test.mjs b/Preview/web/tests/action-journal.test.mjs
+index 1890e9f..c930e79 100644
+--- a/Preview/web/tests/action-journal.test.mjs
++++ b/Preview/web/tests/action-journal.test.mjs
+@@ -1,6 +1,6 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+-import { actionHistoryLabels } from './.compiled/action-journal.js';
++import { actionHistoryLabels, actionHistoryRows, filterActionHistory } from './.compiled/action-journal.js';
+ 
+ test('Journal displays fixed labels in order, preserving repeated operations', () => {
+   assert.deepEqual(actionHistoryLabels(['UPDATE_CURRENT','UPDATE_CURRENT','CHECK_FAILED']), [
+@@ -18,3 +18,19 @@ test('Mixes diagnostic completion, cancellation and failure without claiming ser
+     'Диагностика завершена; это не подтверждение работы сервиса','Более новая версия не найдена']);
+   assert.equal(actionHistoryLabels(['DIAGNOSTIC_COMPLETED private-target']), null);
+ });
++
++
++test('Category filters retain original order and duplicates without mutating history', () => {
++  const rows=actionHistoryRows(['UPDATE_CURRENT','DIAGNOSTIC_COMPLETED','CHECK_FAILED','DIAGNOSTIC_COMPLETED']);
++  const original=structuredClone(rows);
++  assert.deepEqual(filterActionHistory(rows,'updates').map(row=>row.label), [
++    'Более новая версия не найдена','Проверка или загрузка не завершена: ошибка']);
++  assert.equal(filterActionHistory(rows,'diagnostics').length,2);
++  assert.deepEqual(filterActionHistory(rows,'all'),original);
++  assert.deepEqual(rows,original);
++});
++test('Category parsing refuses any invalid journal and handles empty categories', () => {
++  assert.equal(actionHistoryRows(['DIAGNOSTIC_CANCELLED','private-url']),null);
++  assert.deepEqual(filterActionHistory(actionHistoryRows(['UPDATE_VERIFIED']),'diagnostics'),[]);
++  assert.deepEqual(filterActionHistory(actionHistoryRows([]),'updates'),[]);
++});
+diff --git a/Services/KinqWindowsUpdate.cs b/Services/KinqWindowsUpdate.cs
+index 702f44c..5fac6b6 100644
+--- a/Services/KinqWindowsUpdate.cs
++++ b/Services/KinqWindowsUpdate.cs
+@@ -13,7 +13,7 @@ namespace ZapretManager.Services;
+ internal sealed class KinqWindowsUpdate
+ {
+     internal const string Repository = "HellReiser-GIF/KINQ-NOIR";
+-    internal const string CurrentVersion = "1.3.8";
++    internal const string CurrentVersion = "1.3.9";
+     internal const string StableCatalogUrl = "https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json";
+     internal const long MaxArchive = 256L * 1024 * 1024;
+     internal const long MaxExpanded = 768L * 1024 * 1024;
+diff --git a/Tests/KinqWindowsUpdateTests.cs b/Tests/KinqWindowsUpdateTests.cs
+index 57374f1..9d43b6a 100644
+--- a/Tests/KinqWindowsUpdateTests.cs
++++ b/Tests/KinqWindowsUpdateTests.cs
+@@ -68,7 +68,9 @@ public sealed class KinqWindowsUpdateTests : IDisposable
+     public void StaticCatalogDistinguishesVerifiedEmptyAndUpToDateFromAvailable()
+     {
+         Assert.Null(KinqWindowsUpdate.SelectStableCatalog("[]", "1.3.2"));
+-        Assert.Equal("1.3.8", KinqWindowsUpdate.CurrentVersion);
++        Assert.Equal("1.3.9", KinqWindowsUpdate.CurrentVersion);
++        Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.8"), KinqWindowsUpdate.CurrentVersion));
++        Assert.Equal("1.3.9", KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.9"), "1.3.8")?.Version);
+         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.5"), KinqWindowsUpdate.CurrentVersion));
+         Assert.Equal(KinqWindowsUpdate.CurrentVersion, DesktopSession.GetManagerDisplayVersion());
+         Assert.Null(KinqWindowsUpdate.SelectStableCatalog(StableCatalog(tag: "windows-v1.3.4"), "1.3.5"));
+diff --git a/ZapretManager.csproj b/ZapretManager.csproj
+index 70778d4..e3b2f6d 100644
+--- a/ZapretManager.csproj
++++ b/ZapretManager.csproj
+@@ -3,10 +3,10 @@
+   <PropertyGroup>
+     <OutputType>WinExe</OutputType>
+     <TargetFramework>net10.0-windows</TargetFramework>
+-    <DisplayVersion>1.3.8</DisplayVersion>
+-    <Version>1.3.8</Version>
+-    <AssemblyVersion>1.3.8.0</AssemblyVersion>
+-    <FileVersion>1.3.8.0</FileVersion>
++    <DisplayVersion>1.3.9</DisplayVersion>
++    <Version>1.3.9</Version>
++    <AssemblyVersion>1.3.9.0</AssemblyVersion>
++    <FileVersion>1.3.9.0</FileVersion>
+     <InformationalVersion>$(DisplayVersion)</InformationalVersion>
+     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+     <Nullable>enable</Nullable>
+diff --git a/docs/action-history-fixture.tsx b/docs/action-history-fixture.tsx
+index afb6682..8d326b7 100644
+--- a/docs/action-history-fixture.tsx
++++ b/docs/action-history-fixture.tsx
+@@ -12,8 +12,10 @@ import './src/styles/kinq.css';
+ 
+ declare global { interface Window { qaCalls: string[]; qaNotifications:string[]; } }
+ window.qaCalls=[]; window.qaNotifications=[];
+-let events: unknown = new URLSearchParams(location.search).has('corrupt')
+-  ? ['UPDATE_CURRENT','https://private.invalid/SECRET_FIXTURE'] : ['CHECK_FAILED','UPDATE_CURRENT','UPDATE_CURRENT'];
++const params = new URLSearchParams(location.search);
++let events: unknown = params.has('corrupt')
++  ? ['UPDATE_CURRENT','https://private.invalid/SECRET_FIXTURE'] : params.has('updatesOnly')
++    ? ['UPDATE_CURRENT','CHECK_FAILED'] : ['CHECK_FAILED','DIAGNOSTIC_COMPLETED','UPDATE_CURRENT','UPDATE_CURRENT'];
+ const invoke=async (request: {operation:string;payload?:{confirmed?:boolean}})=>{
+   window.qaCalls.push(request.operation);
+   if (request.operation==='kinqActionHistoryGet') return structuredClone(events);
+@@ -24,7 +26,7 @@ const invoke=async (request: {operation:string;payload?:{confirmed?:boolean}})=>
+ };
+ function Fixture(){
+  const [dialog,setDialog]=useState<DialogSpec|null>(null);
+- const workspace={state:{components:{manager:{installed:'1.3.8 PREVIEW'}},operation:null},preview:false,invoke,dialog:setDialog,notify:(message:string)=>window.qaNotifications.push(message)} as unknown as Workspace;
++ const workspace={state:{components:{manager:{installed:'1.3.9 PREVIEW'}},operation:null},preview:false,invoke,dialog:setDialog,notify:(message:string)=>window.qaNotifications.push(message)} as unknown as Workspace;
+  return <WorkspaceContext.Provider value={workspace}><main style={{height:'100%',overflow:'auto',padding:16}}><KinqUpdate/></main>
+  {dialog && <Dialog spec={dialog} onClose={()=>setDialog(null)} />}</WorkspaceContext.Provider>;
+ }
+diff --git a/docs/test-action-history-preview.py b/docs/test-action-history-preview.py
+index c99486f..98f6a25 100644
+--- a/docs/test-action-history-preview.py
++++ b/docs/test-action-history-preview.py
+@@ -20,7 +20,7 @@ with TemporaryDirectory(dir=web) as temp:
+     try:
+         with sync_playwright() as pw:
+             browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN') or shutil.which('chromium') or None)
+-            for width,height,corrupt in [(1200,820,False),(650,520,False),(480,440,True)]:
++            for width,height,corrupt,updates_only in [(1200,820,False,False),(650,520,False,False),(480,440,False,False),(480,440,True,False),(480,440,False,True)]:
+                 page=browser.new_page(viewport={'width':width,'height':height})
+                 errs=[]; outside=[]; origin=f'http://127.0.0.1:{server.server_port}/'
+                 page.on('pageerror',lambda e:errs.append(str(e)))
+@@ -28,33 +28,52 @@ with TemporaryDirectory(dir=web) as temp:
+                     if r.request.url.startswith(origin):r.continue_()
+                     else:outside.append(r.request.url);r.abort()
+                 page.route('**/*',route)
+-                page.goto(origin+('?corrupt=1' if corrupt else ''))
+-                page.get_by_role('button',name='История обновлений',exact=True).click()
+-                dialog=page.get_by_role('dialog',name='История обновлений')
++                page.goto(origin+('?corrupt=1' if corrupt else '?updatesOnly=1' if updates_only else ''))
++                page.get_by_role('button',name='Журнал действий',exact=True).click()
++                dialog=page.get_by_role('dialog',name='Журнал действий')
+                 expect(dialog).to_be_visible()
+                 assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
+                 if corrupt:
+-                    expect(dialog.get_by_text('Не удалось прочитать локальную историю обновлений.')).to_be_visible()
++                    expect(dialog.get_by_text('Не удалось прочитать локальный журнал действий.')).to_be_visible()
+                     assert 'SECRET_FIXTURE' not in dialog.inner_text()
++                elif updates_only:
++                    dialog.get_by_role('button',name='Диагностика (0)').click()
++                    expect(dialog.get_by_text('В этой категории пока нет записей.')).to_be_visible()
++                    expect(dialog.get_by_text('Показано 0 из 2')).to_be_visible()
++                    expect(dialog.get_by_role('button',name='Очистить историю')).to_be_enabled()
++                    assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
+                 else:
+-                    expect(dialog.locator('li')).to_have_count(3)
++                    expect(dialog.locator('li')).to_have_count(4)
+                     expect(dialog.locator('li').nth(0)).to_have_text('Проверка или загрузка не завершена: ошибка')
++                    expect(dialog.get_by_text('Показано 4 из 4')).to_be_visible()
++                    diagnostic=dialog.get_by_role('button',name='Диагностика (1)')
++                    diagnostic.focus(); page.keyboard.press('Enter')
++                    expect(diagnostic).to_have_attribute('aria-pressed','true')
++                    expect(dialog.locator('li')).to_have_count(1)
++                    expect(dialog.get_by_text('Показано 1 из 4')).to_be_visible()
++                    expect(dialog.locator('li').first).to_have_text('Диагностика завершена; это не подтверждение работы сервиса')
++                    dialog.get_by_role('button',name='Обновления (3)').click()
++                    expect(dialog.locator('li')).to_have_count(3)
++                    dialog.get_by_role('button',name='Все (4)').click()
++                    expect(dialog.locator('li')).to_have_count(4)
++                    assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
++
+                 dialog.get_by_role('button',name='Очистить историю').click()
+-                confirm=page.get_by_role('dialog',name='Очистить историю обновлений?')
++                confirm=page.get_by_role('dialog',name='Очистить журнал действий?')
+                 expect(confirm).to_be_visible()
+                 confirm.get_by_role('button',name='Отмена').click()
+                 assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet']
+-                page.get_by_role('button',name='История обновлений',exact=True).click()
++                page.get_by_role('button',name='Журнал действий',exact=True).click()
+                 dialog.get_by_role('button',name='Очистить историю').click()
+                 confirm.get_by_role('button',name='Очистить',exact=True).click()
+                 expect(confirm).to_have_count(0)
+                 assert page.evaluate('window.qaCalls')==['kinqActionHistoryGet','kinqActionHistoryGet','kinqActionHistoryClear']
+-                expect(page.get_by_role('button',name='История обновлений',exact=True)).to_be_enabled()
+-                page.get_by_role('button',name='История обновлений',exact=True).click()
++                expect(page.get_by_role('button',name='Журнал действий',exact=True)).to_be_enabled()
++                page.get_by_role('button',name='Журнал действий',exact=True).click()
+                 expect(dialog.get_by_text('История пока пуста.')).to_be_visible()
+                 expect(dialog.get_by_role('button',name='Очистить историю')).to_be_disabled()
+                 assert not errs and not outside,(errs,outside)
+-                print(f'PASS {width}x{height}, corrupt={corrupt}: read, safe labels, cancel, confirmed clear, empty state, no external calls')
++                print(f'PASS {width}x{height}, corrupt={corrupt}, updates_only={updates_only}: read, category filter, ordering, cancel, confirmed clear, empty state, no external calls')
+                 page.close()
+             browser.close()
+     finally:server.shutdown();server.server_close()
+diff --git a/qa/windows-package-candidate.ps1 b/qa/windows-package-candidate.ps1
+index 8b97a93..bbb942e 100644
+--- a/qa/windows-package-candidate.ps1
++++ b/qa/windows-package-candidate.ps1
+@@ -8,7 +8,7 @@ Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download
+ if((Get-FileHash $priorZip).Hash.ToLowerInvariant() -ne 'f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'){throw 'Previous package hash mismatch'}
+ Expand-Archive $priorZip (Join-Path $root 'extract')
+ $old=Join-Path $root 'extract/KINQ-NOIR-Windows-1.1-PUBLIC'
+-$folder=Join-Path $root 'KINQ-NOIR-Windows-1.3.8-PUBLIC'
++$folder=Join-Path $root 'KINQ-NOIR-Windows-1.3.9-PUBLIC'
+ Move-Item $old $folder
+ $pub=Join-Path $root 'publish'
+ dotnet publish ZapretManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $pub
+@@ -18,7 +18,7 @@ foreach($name in 'LICENSE','THIRD-PARTY-NOTICES.md','SOURCE-NOTICES.txt','PROFIL
+ Copy-Item 'docs' (Join-Path $folder 'docs') -Recurse -Force
+ $start=Join-Path $folder '00-НАЧАТЬ-ЗДЕСЬ.txt'
+ @'
+-KINQ NOIR 1.3.8 — Windows 10/11 x64 (локальный кандидат, не опубликован)
++KINQ NOIR 1.3.9 — Windows 10/11 x64 (локальный кандидат, не опубликован)
+ 
+ 1. Распакуйте весь архив в постоянную папку, запустите ZapretManager.exe.
+ 2. При первом запуске папка из распакованного комплекта определяется автоматически. Если папка не найдена, откройте «Компоненты» → «Ещё» → «Подключить папку». Включение сетевого профиля требует отдельного действия пользователя.
+@@ -32,7 +32,7 @@ dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- generate
+ $manifest=Join-Path $folder 'SHA256SUMS.txt'
+ Remove-Item $manifest -Force
+ Get-ChildItem $folder -Recurse -File | Sort-Object FullName | ForEach-Object {"$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath($folder,$_.FullName).Replace([char]92,[char]47))"} | Set-Content -Encoding utf8 $manifest
+-$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.3.8-PUBLIC.zip'
++$zip=Join-Path $dist 'KINQ-NOIR-Windows-1.3.9-PUBLIC.zip'
+ Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
+ $sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
+ "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')
+diff --git a/qa/windows-release-smoke.ps1 b/qa/windows-release-smoke.ps1
+index f6c4ffb..d2e825d 100644
+--- a/qa/windows-release-smoke.ps1
++++ b/qa/windows-release-smoke.ps1
+@@ -16,14 +16,14 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
+ }
+ try {
+  $zip=Join-Path $root 'release.zip'
+- if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.8 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
++ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.9 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+  $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
+  if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
+  if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
+  Expand-Archive $zip (Join-Path $root 'extract') -Force
+  $exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File);if($exes.Count -ne 1){throw 'Expected one published application'};$manager=$exes[0].FullName;$install=$exes[0].Directory.FullName;$bin=Join-Path $install 'bin';$engine=Join-Path $bin 'winws2.exe'
+  $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
+- if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.8.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
++ if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.9.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
+  $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($env:QA_LOCAL_ZIP){
+    $stockCount=@($profiles | Where-Object Name -NotMatch '^kinq-split-').Count
+    $generatedCount=@($profiles | Where-Object Name -Match '^kinq-split-').Count
+@@ -145,10 +145,20 @@ try {
+    $summary.oldFilesPreserved=$existing.Count
+  }
+  @{LastInstallationPath=$attachedInstall;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
++ if($env:QA_LOCAL_ZIP){
++   $journal=Join-Path $settings 'noir-action-journal-v1.txt'
++   [IO.File]::WriteAllText($journal,"CHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED",[Text.UTF8Encoding]::new($false))
++   $journalHash=(Get-FileHash -LiteralPath $journal).Hash
++   $env:QA_JOURNAL_FIXTURE='1'
++ }
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
+  $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
+  try {
+   node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-webview.mjs');$exit=$LASTEXITCODE
++  if($env:QA_LOCAL_ZIP){
++   if((Get-FileHash -LiteralPath $journal).Hash -cne $journalHash){throw 'Opening and filtering the action journal changed stored codes'}
++   $summary.actionJournalPreserved=$true
++  }
+   if($env:QA_LOCAL_ZIP){
+    $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
+    $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
+diff --git a/qa/windows-webview.mjs b/qa/windows-webview.mjs
+index 0b8a084..e017887 100644
+--- a/qa/windows-webview.mjs
++++ b/qa/windows-webview.mjs
+@@ -28,11 +28,34 @@ try{
+   if(!info.active?.startsWith(name)||!info.main?.trim())throw new Error('Page did not render: '+name);
+   results.push({name,active:info.active,mainTextLength:info.main.length});
+   {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
++  if(process.env.QA_JOURNAL_FIXTURE === '1' && (name==='Компоненты' || name==='Контроль и откат')){
++   const open=await evaluate(`(() => {const button=[...document.querySelectorAll('main button')].find(x=>x.innerText.trim()==='Журнал действий');if(!button||button.disabled)return false;button.click();return true})()`);
++   if(!open)throw new Error('Action journal unavailable on '+name);
++   let ready=false;
++   for(let i=0;i<30;i++){
++    ready=await evaluate(`!![...document.querySelectorAll('dialog[open] button')].find(b=>b.innerText.trim()==='Диагностика (1)')`);
++    if(ready)break;await sleep(250);
++   }
++   if(!ready)throw new Error('Journal fixture categories missing on '+name);
++   for(const [label,count,total] of [['Диагностика (1)',1,4],['Обновления (3)',3,4],['Все (4)',4,4]]){
++    const clicked=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});if(!b)return false;b.click();return true})()`);
++    if(!clicked)throw new Error('Missing category '+label);await sleep(150);
++    const detail=await evaluate(`(() => {const d=document.querySelector('dialog[open]'),b=[...d.querySelectorAll('button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});return {count:d.querySelectorAll('ol li').length,pressed:b?.getAttribute('aria-pressed'),text:d.innerText}})()`);
++    if(detail.count!==count||detail.pressed!=='true'||!detail.text.includes('Показано '+count+' из '+total))throw new Error('Incorrect journal count '+JSON.stringify(detail));
++   }
++   const closed=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()==='Закрыть');if(!b)return false;b.click();return true})()`);
++   if(!closed)throw new Error('Action journal close missing');await sleep(250);
++   results.at(-1).actionJournalCategoryControls=true;
++  }
+   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
+   if(name==='Компоненты'){
+    const catalog=await evaluate(`(() => {const section=[...document.querySelectorAll('article')].find(x=>x.querySelector('h2')?.innerText==='Каталог стратегий');return section ? {button:[...section.querySelectorAll('button')].some(b=>b.innerText==='Проверить каталог'),text:section.innerText}:null})()`);
+    if(!catalog?.button || !catalog.text.includes('доверенным ключом'))throw new Error('Signed strategy catalogue control missing');
+    results.at(-1).strategyCatalogControls=true;
++   if(process.env.QA_JOURNAL_FIXTURE === '1'){
++    const version=await evaluate(`(() => ({title:document.querySelector('.kinq-update-card h2')?.innerText,changelog:document.querySelector('.kinq-candidate-changelog summary')?.innerText}))()`);
++    if(version.title!=='KINQ NOIR · 1.3.9'||version.changelog!=='Изменения версии 1.3.9')throw new Error('Candidate version or changelog mismatch '+JSON.stringify(version));
++   }
+   }
+   if(name==='Контроль и откат'){
+    const diagnostics=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return section ? {buttons:[...section.querySelectorAll('button')].map(b=>b.innerText),text:section.innerText}:null})()`);
