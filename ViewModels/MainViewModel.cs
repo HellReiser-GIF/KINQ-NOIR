@@ -6726,13 +6726,13 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Key = "youtube",
             Name = "YouTube",
-            TargetsText = "www.youtube.com, https://www.youtube.com/watch?v=jNQXAC9IVRw, youtu.be, i.ytimg.com, redirector.googlevideo.com"
+            TargetsText = KinqServiceDiagnostics.StrategyTargetGroupText("youtube")
         };
         yield return new TargetGroupDefinition
         {
             Key = "discord",
             Name = "Discord",
-            TargetsText = "discord.com, gateway.discord.gg, cdn.discordapp.com, updates.discord.com"
+            TargetsText = KinqServiceDiagnostics.StrategyTargetGroupText("discord")
         };
         yield return new TargetGroupDefinition
         {

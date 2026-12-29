@@ -44,6 +44,10 @@ try{
    const historyControls=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');const slots=section?.querySelector('[data-testid="service-diagnostics-slot"]');return {slots:slots ? [...slots.options].map(x=>x.value) : [],defaultSlot:slots?.value,lastYoutube:!!section?.querySelector('[data-testid="service-last-success-youtube"]'),lastDiscord:!!section?.querySelector('[data-testid="service-last-success-discord"]'),text:section?.innerText||''}})()`);
    if(JSON.stringify(historyControls.slots)!=='["A","B"]'||historyControls.defaultSlot!=='A'||!historyControls.lastYoutube||!historyControls.lastDiscord||!historyControls.text.includes('Слоты не переключают профиль')||!historyControls.text.includes('Последний полный успешный замер транспорта'))throw new Error('Diagnostic history controls or honesty labels missing: '+JSON.stringify(historyControls));
    results.at(-1).diagnosticHistoryControls=true;
+   const trendControls=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return ['youtube','discord'].every(s=>!!section?.querySelector('[data-testid="service-observation-history-'+s+'"]')) && section.innerText.includes('Нет сохранённых полных замеров') && section.innerText.includes('Не является измерением стабильности воспроизведения');})()`);
+   if(!trendControls)throw new Error('Empty diagnostic observation history or limitations missing');
+   results.at(-1).diagnosticObservationControls=true;
+
    // Do not trigger provider traffic or change the isolated fixture.
   }
  }
@@ -89,7 +93,7 @@ try{
  for(let i=0;i<60;i++){
   const state=await evaluate(`(() => ({status:document.querySelector('[data-testid="kinq-update-status"]')?.innerText||'',error:document.querySelector('[data-testid="kinq-update-error"]')?.innerText||'',disabled:document.querySelector('[data-testid="kinq-check-updates"]')?.disabled}))()`);
   if(!state.disabled && state.error){updateStatus=state.error;updateOutcome='unavailable';break;}
-  if(!state.disabled && state.status.includes('Установлена актуальная версия')){updateStatus=state.status;updateOutcome='checked-no-update';break;}
+  if(!state.disabled && state.status.includes('В опубликованном каталоге более новая версия не найдена')){updateStatus=state.status;updateOutcome='checked-no-update';break;}
   await sleep(1000);
  }
  if(!updateOutcome)throw new Error('Update check did not reach a truthful terminal state: '+updateStatus);

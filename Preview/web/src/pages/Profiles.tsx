@@ -117,9 +117,10 @@ export function Profiles() {
   const rawTargets = activeTargetSet === 'all' ? [...Object.values(targetPresets).flat(), ...custom]
     : activeTargetSet === 'custom' ? custom : (targetPresets[activeTargetSet as keyof typeof targetPresets] ?? []);
   const targets = ctx.preview ? [...new Set(rawTargets)].filter(name => mode !== 'tcp' || !isPingOnly(name)) : [];
+  const liveExpected = state.targetGroups?.find(group => group.id === activeTargetSet)?.targetNames;
   const matchingRun = run && (ctx.preview
     ? targetsMatch(run.targets, targets)
-    : mode === 'tcp' || !run.targetGroup || run.targetGroup === activeTargetSet) ? run : undefined;
+    : mode === 'tcp' || ((!run.targetGroup || run.targetGroup === activeTargetSet) && (!liveExpected || targetsMatch(run.targets, liveExpected)))) ? run : undefined;
   const targetsMissing = ctx.preview && !targets.length;
   const results = matchingRun?.results ?? {};
   const rows = visible.filter(profile => profile.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a, b) => {
@@ -212,7 +213,7 @@ export function Profiles() {
           disabled={!!progress || !!state.operation} onClick={() => {setTargetSet(service);setQuery('');}}>
           {service === 'youtube' ? 'YouTube' : 'Discord'}<span>{visible.length}</span>
         </button>)}
-      <small data-testid="target-service-count">{visible.length} доступных стратегий. Выберите сервис, затем «Проверить все» для отдельного рейтинга. Текущий профиль после проверки восстанавливается.</small>
+      <small data-testid="target-service-count">{visible.length} доступных стратегий. Выберите сервис, затем «Проверить все» для отдельного рейтинга. Текущий профиль после проверки восстанавливается. HTTP-ответы не гарантируют видео, голос или UDP; вспомогательные домены показаны отдельно.</small>
     </div>}
     {state.network.youtube !== 'off' && (targetSet === 'youtube' || targetSet === 'all') &&
       <Callout>Режим YouTube WS может влиять на достоверность отдельных YouTube-тестов.</Callout>}
@@ -253,7 +254,7 @@ export function Profiles() {
           <Button onClick={() => dispatch({ operation: 'cancelProbe', payload: {} })}>Отменить</Button></>
           : <><span>{rows.length} профилей<span className="selection-count"> · Выбрано: {selected.length}</span></span>
             {recommendation && <button className="recommendation" type="button" onClick={() => showProbeReport(ctx, mode, recommendation, matchingRun)}>
-              Рекомендуем: <strong>{recommendation.name}</strong></button>}
+              Лучший по измерениям: <strong>{recommendation.name}</strong></button>}
             {!recommendation && matchingRun?.status === 'cancelled' &&
               <Status>Отменено · {matchingRun.done} из {matchingRun.ids.length}</Status>}</>}
       </div>

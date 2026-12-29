@@ -274,7 +274,29 @@ public sealed class UpdaterAndParityTests : IDisposable
         new GameModeService().Save(instV1, new("all", "1024-1934,1936-65535", "53,1024-65535"));
 
         // Update 1.10.4 -> 2.0.0 (same stable root!)
-        var updated = await updateService.ApplyLocalArchiveUpdateAsync(stableRoot, zipV2, "2.0.0");
+        // This fixture represents a stopped installation, not the host's real service.
+        ZapretStateSnapshot Stopped(string version, int generation, string executable) =>
+            new(true, stableRoot, version, generation,
+                Path.Combine(stableRoot, "bin", executable),
+                null, null, ZapretRuntimeMode.Stopped, null, null, 0,
+                ServiceRegistrationSnapshot.NotInstalled);
+
+        var stoppedV1 = Stopped("1.10.4", 1, "winws.exe");
+        // Exercise the real ownership guard with an explicitly foreign synthetic service.
+        var foreign = stoppedV1 with
+        {
+            Service = ServiceRegistrationSnapshot.NotInstalled with
+            {
+                IsRegistered = true,
+                IsForeignService = true
+            }
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            updateService.ApplyLocalArchiveUpdateAsync(stableRoot, zipV2, "2.0.0", foreign));
+        Assert.Equal("1.10.4", discovery.TryLoad(stableRoot)!.Version);
+        Assert.Equal("custom-user.example\n", File.ReadAllText(Path.Combine(stableRoot, "lists", "list-general-user.txt")));
+
+        var updated = await updateService.ApplyLocalArchiveUpdateAsync(stableRoot, zipV2, "2.0.0", stoppedV1);
         Assert.Equal(stableRoot, updated.ActiveRootPath);
         Assert.Equal("2.0.0", updated.InstalledVersion);
         Assert.Equal("custom-user.example\n", File.ReadAllText(Path.Combine(stableRoot, "lists", "list-general-user.txt")));
@@ -310,7 +332,7 @@ public sealed class UpdaterAndParityTests : IDisposable
         Assert.Equal("2.0.0", discovery.TryLoad(stableRoot)!.Version);
 
         // Rollback 2.0.0 -> 1.10.4 (stopped state) -> custom GameFilter ranges restored!
-        var rolledBack = await updateService.RestorePreviousVersionAsync(stableRoot);
+        var rolledBack = await updateService.RestorePreviousVersionAsync(stableRoot, Stopped("2.0.0", 2, "winws2.exe"), replacementProfileFileName: null);
         Assert.Equal(stableRoot, rolledBack.ActiveRootPath);
         Assert.Equal("1.10.4", rolledBack.InstalledVersion);
         var instBackV1 = discovery.TryLoad(stableRoot)!;
@@ -319,7 +341,7 @@ public sealed class UpdaterAndParityTests : IDisposable
         Assert.Equal("53,1024-65535", gameAfterRollback.Udp);
 
         // Reverse rollback 1.10.4 -> 2.0.0 -> YouTube WS = disabled restored!
-        var forwardBack = await updateService.RestorePreviousVersionAsync(stableRoot);
+        var forwardBack = await updateService.RestorePreviousVersionAsync(stableRoot, stoppedV1, replacementProfileFileName: null);
         Assert.Equal(stableRoot, forwardBack.ActiveRootPath);
         Assert.Equal("2.0.0", forwardBack.InstalledVersion);
         var instForwardV2 = discovery.TryLoad(stableRoot)!;

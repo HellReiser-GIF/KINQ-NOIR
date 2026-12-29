@@ -45,7 +45,8 @@ export type LaunchFailure = 'not-started' | 'exited' | 'timeout';
 
 export interface StandardTargetResult {
   target: string;
-  checks: Partial<Record<StandardCheck, { status: StandardStatus; timeMs?: number | null }>>;
+  checks: Partial<Record<StandardCheck, { status: StandardStatus; timeMs?: number | null; httpCode?: number | null }>>;
+  isDiagnosticOnly?: boolean;
 }
 
 export interface TcpProtocolResult {
@@ -62,7 +63,7 @@ export interface CheckResult {
   status: ResultStatus;
   launchFailure?: LaunchFailure;
   errorMessage?: string | null;
-  metrics?: { passed: number; total: number; latency: number | null } | null;
+  metrics?: { passed: number; total: number; latency: number | null; respondedTargets?: number | null; checkedTargets?: number | null } | null;
   standard?: StandardTargetResult[];
   tcp?: TcpProtocolResult[];
 }
@@ -71,6 +72,7 @@ export interface TargetGroupOption {
   id: string;
   name: string;
   targetsText: string;
+  targetNames?: string[] | null;
   custom: boolean;
 }
 

@@ -76,9 +76,11 @@ public sealed class KinqSplitTests
         var exclude = KinqSplitProfileBuilder.NormalizeDomains(KinqSplitProfileBuilder.DefaultExclude, "test");
         static bool Matches(string host, IEnumerable<string> domains) =>
             domains.Any(domain => host.Equals(domain, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(5, youtube.Count);
-        Assert.Equal(4, discord.Count);
-        Assert.All(youtube.Concat(discord), target =>
+        Assert.Equal(9, youtube.Count(t => !t.IsDiagnosticOnly));
+        Assert.True(youtube.Count > 30);
+        Assert.Equal(10, discord.Count(t => !t.IsDiagnosticOnly));
+        Assert.True(discord.Count > 20);
+        Assert.All(youtube.Concat(discord).Where(t => !t.IsDiagnosticOnly), target =>
         {
             Assert.True(Matches(target.PingHost, allow), target.PingHost);
             Assert.False(Matches(target.PingHost, exclude), target.PingHost);

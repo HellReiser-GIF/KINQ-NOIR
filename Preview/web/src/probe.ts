@@ -38,7 +38,7 @@ export function activeProbe(state: Snapshot) {
 export function targetsMatch(first: string[], second: string[]) {
   if (first.length !== second.length) return false;
   const targets = new Set(second);
-  return first.every(target => targets.has(target));
+  return targets.size === second.length && new Set(first).size === first.length && first.every(target => targets.has(target));
 }
 
 function isSuccess(status: StandardStatus) {
@@ -57,7 +57,7 @@ export function standardSummary(result?: CheckResult) {
     return http && isSuccess(http.status) && http.timeMs != null ? [http.timeMs] : [];
   });
   const latency = times.length ? Math.round(times.reduce((sum, time) => sum + time, 0) / times.length) : null;
-  return { passed, total: result.standard.length, latency };
+  return { passed, total: result.standard.length, latency, respondedTargets: undefined, checkedTargets: undefined };
 }
 
 export function tcpSummary(result?: CheckResult) {
@@ -91,7 +91,7 @@ export function standardValue(check: StandardTargetCell, key: StandardCheck) {
   if (!check) return missing;
   if (key === 'ping' && check.status === 'OK' && check.timeMs != null) return `${check.timeMs} мс`;
   if (check.status === 'SKIPPED') return 'Не выполнялось';
-  return check.status;
+  return check.httpCode != null ? `${check.status} · HTTP ${check.httpCode}` : check.status;
 }
 
 type StandardTargetCell = NonNullable<CheckResult['standard']>[number]['checks'][StandardCheck];

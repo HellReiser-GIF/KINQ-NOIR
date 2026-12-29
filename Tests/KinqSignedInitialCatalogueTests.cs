@@ -34,4 +34,21 @@ public sealed class KinqSignedInitialCatalogueTests
             Assert.Equal(3,restored.Floor);
         } finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void TamperedSignatureRemainsRejectedByProductionKeyEvenAtSupportedVersion()
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"strategy-catalog.json"));
+        using var doc = JsonDocument.Parse(bytes);
+        var original=doc.RootElement;
+        var signature=Convert.FromBase64String(original.GetProperty("signature").GetString()!);
+        signature[0] ^= 1;
+        var tampered = JsonSerializer.SerializeToUtf8Bytes(new {
+            payload=original.GetProperty("payload").GetString(),
+            sha256=original.GetProperty("sha256").GetString(),
+            signature=Convert.ToBase64String(signature)
+        });
+        Assert.Throws<InvalidDataException>(()=>KinqStrategyCatalog.Verify(tampered,
+            KinqStrategyCatalog.TrustedSpkiBase64,2,"1.3.5"));
+    }
 }

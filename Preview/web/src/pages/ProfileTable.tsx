@@ -53,7 +53,7 @@ export function ProfileTable({ rows, results, selection, selected, running, mode
           </button></th>
           <td><Status tone={resultTones[status]}>{resultLabels[status]}</Status></td>
           <td className="mono metric coverage-cell">{mode === 'tcp' ? tcp ? tcpStatuses.map(status => tcp[status]).join(' / ') : missing
-            : standard ? `${standard.passed} / ${standard.total}` : missing}</td>
+            : standard ? <>{standard.passed} / {standard.total}{standard.respondedTargets != null && standard.checkedTargets != null && <small>HTTP {standard.respondedTargets}/{standard.checkedTargets}</small>}</> : missing}</td>
           {mode !== 'tcp' && <td className="mono metric latency-cell">{standard?.latency == null ? missing : `${standard.latency} мс`}</td>}
           <td className="details-cell"><IconButton kind="quiet" label={'Подробности · ' + profile.name}
             icon={ChevronRight} onClick={event => { event.stopPropagation(); onDetails(profile); }} /></td>

@@ -9,21 +9,23 @@ type UpdateResult = {
 
 export function KinqUpdate() {
   const ctx = useWorkspace();
-  const version = ctx.state.components.manager.installed || '1.3.5';
+  const version = ctx.state.components.manager.installed || '1.3.6';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const [removed, setRemoved] = useState(false);
   const progress = ctx.state.operation || (busy ? 'Проверка обновлений KINQ NOIR' : '');
 
   async function check() {
-    setBusy(true); setError(null); setResult(null);
+    setBusy(true); setError(null); setResult(null); setCheckedAt(null); setRemoved(false);
     try {
       if (ctx.preview || !ctx.invoke) {
-        setResult({ current: version, available: false });
         return;
       }
       const update = await ctx.invoke<UpdateResult>({ operation: 'kinqCheckUpdate', payload: {} });
       setResult(update);
+      setCheckedAt(new Date());
       if (update.available) {
         ctx.dialog({
           title: `Установить KINQ NOIR ${update.version}?`,
@@ -58,6 +60,7 @@ export function KinqUpdate() {
       catch (e) { setError(e instanceof Error ? e.message : 'Не удалось отменить загрузку.'); return; }
     }
     setResult(null);
+    setRemoved(true);
   }
 
   return <article className="kinq-update-card">
@@ -71,10 +74,23 @@ export function KinqUpdate() {
     </div>
     <div role="status" aria-live="polite" data-testid="kinq-update-status">
       {busy && <p className="muted">{progress}</p>}
+      {!busy && !error && !result && !removed && <p className="muted">{ctx.preview || !ctx.invoke ? 'Демонстрация: проверка не выполнялась.' : 'Обновления в этом окне ещё не проверялись.'}</p>}
       {!busy && result && (result.available
-        ? <p>Версия {result.version} загружена · SHA-256 проверен</p>
-        : <p>Установлена актуальная версия KINQ NOIR.</p>)}
+        ? <><p>Версия {result.version} загружена · SHA-256 проверен</p>
+          <p className="muted">Объём: {((result.size ?? 0) / 1048576).toFixed(1)} МБ · ожидает подтверждения установки.</p>
+          {result.sha256 && <details><summary>Проверенная контрольная сумма SHA-256</summary><code style={{overflowWrap:'anywhere'}}>{result.sha256}</code></details>}
+          <p className="muted">Список изменений не включён в проверенные данные этого обновления.</p></>
+        : <p>В опубликованном каталоге более новая версия не найдена.</p>)}
+      {!busy && removed && <p className="muted">Загруженное обновление удалено. Установленная версия не изменилась.</p>}
+      {checkedAt && <p className="muted">Последняя проверка в этом окне: {checkedAt.toLocaleString('ru-RU')}</p>}
     </div>
+    {!ctx.preview && version === '1.3.6' && <details className="kinq-candidate-changelog">
+      <summary>Изменения локального кандидата 1.3.6</summary>
+      <ul><li>История полных ручных проверок с количеством ответов, пропусков и измеренным временем.</li>
+        <li>Более понятные состояния диагностики, таблица и визуальные полосы наблюдений.</li>
+        <li>Уточнение состояния обновления, времени проверки и проверенной суммы загруженного архива.</li></ul>
+      <p className="muted">Это кандидат для проверки, не опубликованный стабильный релиз. Перед выпуском необходим совместимый подписанный каталог и проверка на Windows.</p>
+    </details>}
     {error && <div role="alert" data-testid="kinq-update-error"><Callout tone="error"><strong>Ошибка обновления</strong><p>{error}</p></Callout></div>}
     {!busy && result?.available && <div className="actions">
       <Button icon={Download} disabled={!!ctx.state.operation}

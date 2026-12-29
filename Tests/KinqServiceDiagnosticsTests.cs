@@ -8,6 +8,37 @@ namespace ZapretManager.Tests;
 public sealed class KinqServiceDiagnosticsTests
 {
     [Theory]
+    [InlineData("", 0, false)]
+    [InlineData("000", 0, false)]
+    [InlineData("999", 0, false)]
+    [InlineData("200", 1, false)]
+    [InlineData("204 0.1", 0, true)]
+    [InlineData("403", 0, true)] // transport response, not application success
+    public void CurlRequiresActualHttpResponse(string output, int exit, bool expected)
+    {
+        Assert.Equal(expected, ConnectivityTestService.TryParseCurlProbeOutput(output, exit, out _));
+    }
+
+    [Fact]
+    public async Task ExpandedServiceProbesAreBounded()
+    {
+        var targets = KinqServiceDiagnostics.StrategyTargets("youtube");
+        int concurrent = 0, peak = 0;
+        var gate = new object();
+        var result = await ConnectivityTestService.ProbeBoundedAsync(targets, async (t, ct) =>
+        {
+            lock (gate) { concurrent++; peak = Math.Max(peak, concurrent); }
+            try { await Task.Delay(10, ct); return t.Name; }
+            finally { lock (gate) { concurrent--; } }
+        }, CancellationToken.None);
+        Assert.Equal(targets.Select(t=>t.Name), result);
+        Assert.InRange(peak,1,4);
+        Assert.Contains(targets,t=>t.PingHost=="jnn-pa.googleapis.com" && t.IsDiagnosticOnly);
+        Assert.Contains(targets,t=>t.PingHost=="rr1---sn-4axm-n8vs.googlevideo.com" && t.IsDiagnosticOnly);
+        Assert.Contains(KinqServiceDiagnostics.StrategyTargets("discord"),t=>t.PingHost=="discordcdn.com" && t.IsDiagnosticOnly);
+    }
+
+    [Theory]
     [InlineData("youtube")]
     [InlineData("discord")]
     public async Task MapsSeparateFixedEndpointsWithoutPromotingHttpErrors(string service)
