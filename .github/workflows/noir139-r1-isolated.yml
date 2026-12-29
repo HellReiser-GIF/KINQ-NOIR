@@ -24,8 +24,12 @@ jobs:
           actual=$(git diff --name-only 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD | sort)
           test "$actual" = "$expected"
           echo '0cb86bf1f753efa85259728f63dcc14e4921bb5f2fe1eaae2ba5f0718427f76c  windows-1.3.9-R1-integrated.patch' | sha256sum -c -
-          git apply --check --index windows-1.3.9-R1-integrated.patch
-          git apply --index windows-1.3.9-R1-integrated.patch
+          git apply --check --cached windows-1.3.9-R1-integrated.patch
+          git apply --cached windows-1.3.9-R1-integrated.patch
+          git checkout-index --force --all
+          while IFS= read -r path; do
+            test "$(git hash-object --no-filters "$path")" = "$(git rev-parse ":$path")" || { echo "Byte mismatch: $path"; exit 1; }
+          done < <(git diff --cached --name-only)
           test "$(git diff --cached --name-only | wc -l)" -eq 16
           git diff --cached --check
           git diff --cached --stat
@@ -71,8 +75,12 @@ jobs:
           actual=$(git diff --name-only 5479b2a2886335362fbf75e4478db5a3276f9e91 HEAD | sort)
           test "$actual" = "$expected"
           echo '0cb86bf1f753efa85259728f63dcc14e4921bb5f2fe1eaae2ba5f0718427f76c  windows-1.3.9-R1-integrated.patch' | sha256sum -c -
-          git apply --check --index windows-1.3.9-R1-integrated.patch
-          git apply --index windows-1.3.9-R1-integrated.patch
+          git apply --check --cached windows-1.3.9-R1-integrated.patch
+          git apply --cached windows-1.3.9-R1-integrated.patch
+          git checkout-index --force --all
+          while IFS= read -r path; do
+            test "$(git hash-object --no-filters "$path")" = "$(git rev-parse ":$path")" || { echo "Byte mismatch: $path"; exit 1; }
+          done < <(git diff --cached --name-only)
           test "$(git diff --cached --name-only | wc -l)" -eq 16
           git diff --cached --check
           git diff --cached --stat
