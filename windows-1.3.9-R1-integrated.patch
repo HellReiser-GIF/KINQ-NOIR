@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/windows-candidate.yml b/.github/workflows/windows-candidate.yml
-index 908da45..b185bff 100644
+index 908da45..f62037e 100644
 --- a/.github/workflows/windows-candidate.yml
 +++ b/.github/workflows/windows-candidate.yml
 @@ -1,7 +1,7 @@
@@ -12,6 +12,15 @@ index 908da45..b185bff 100644
    workflow_dispatch:
  permissions:
    contents: read
+@@ -17,6 +17,8 @@ jobs:
+       - uses: actions/setup-dotnet@v4
+         with:
+           dotnet-version: '10.0.x'
++      - name: Isolated journal test harness fixtures
++        run: node --test qa/windows-journal-check.test.mjs
+       - name: Web interface tests
+         working-directory: Preview/web
+         run: |
 diff --git a/CHANGELOG.md b/CHANGELOG.md
 index 7ad196f..61f7743 100644
 --- a/CHANGELOG.md
@@ -358,6 +367,62 @@ index c99486f..98f6a25 100644
                  page.close()
              browser.close()
      finally:server.shutdown();server.server_close()
+diff --git a/qa/windows-journal-check.mjs b/qa/windows-journal-check.mjs
+new file mode 100644
+index 0000000..a148b95
+--- /dev/null
++++ b/qa/windows-journal-check.mjs
+@@ -0,0 +1,18 @@
++// Test-only, closed byte-exact checks for the isolated manager fixture.
++// A navigation/filter read must not mutate bytes. The separately triggered
++// update check must append exactly one truthful event before the prior codes.
++import assert from 'node:assert/strict';
++import { createHash } from 'node:crypto';
++export const journalFixture = Buffer.from('CHECK_FAILED\nDIAGNOSTIC_COMPLETED\nUPDATE_CURRENT\nCHECK_FAILED', 'ascii');
++export function assertJournalUnchanged(actual, expected, phase) {
++  assert(Buffer.isBuffer(actual) && Buffer.isBuffer(expected) && actual.equals(expected),
++    'Unexpected action journal bytes during ' + phase);
++}
++export function verifyUpdateEvent(actual, outcome) {
++  const permitted = outcome === 'checked-no-update' ? ['UPDATE_CURRENT'] :
++    outcome === 'unavailable' ? ['CHECK_FAILED','CHECK_CANCELLED'] : [];
++  const selected = permitted.find(code => actual.equals(Buffer.concat([Buffer.from(code+'\n','ascii'), journalFixture])));
++  assert(selected, 'Explicit updater must prepend exactly one allowed result; outcome=' + outcome);
++  return selected;
++}
++export function journalHash(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+diff --git a/qa/windows-journal-check.test.mjs b/qa/windows-journal-check.test.mjs
+new file mode 100644
+index 0000000..2c92f5d
+--- /dev/null
++++ b/qa/windows-journal-check.test.mjs
+@@ -0,0 +1,26 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { journalFixture,assertJournalUnchanged,verifyUpdateEvent,journalHash } from './windows-journal-check.mjs';
++function append(code) { return Buffer.concat([Buffer.from(code+'\n','ascii'),journalFixture]); }
++test('exact fixture stays byte-identical across navigation and filtering', () => {
++ assertJournalUnchanged(Buffer.from(journalFixture),journalFixture,'filter');
++ assert.throws(()=>assertJournalUnchanged(append('UPDATE_CURRENT'),journalFixture,'filter'),/Unexpected action journal bytes/);
++ assert.throws(()=>assertJournalUnchanged(Buffer.from(journalFixture.toString().replaceAll('\n','\r\n')),journalFixture,'filter'));
++});
++test('successful catalog check must prepend exactly one current-version code', () => {
++ assert.equal(verifyUpdateEvent(append('UPDATE_CURRENT'),'checked-no-update'),'UPDATE_CURRENT');
++ for(const bad of [journalFixture,append('CHECK_FAILED'),append('UPDATE_VERIFIED'),Buffer.concat([Buffer.from('UPDATE_CURRENT\n'),append('UPDATE_CURRENT')]),Buffer.from('UPDATE_CURRENT\nCHECK_FAILED')])
++  assert.throws(()=>verifyUpdateEvent(bad,'checked-no-update'),/exactly one/);
++});
++test('unavailable catalog must prepend exactly one failure or cancellation, not success', () => {
++ for(const code of ['CHECK_FAILED','CHECK_CANCELLED'])assert.equal(verifyUpdateEvent(append(code),'unavailable'),code);
++ assert.throws(()=>verifyUpdateEvent(append('UPDATE_CURRENT'),'unavailable'));
++ assert.throws(()=>verifyUpdateEvent(append('CHECK_FAILED'),'unexpected'));
++});
++test('after-updater bytes retained exactly across soak', () => {
++ const after=append('UPDATE_CURRENT');
++ assertJournalUnchanged(Buffer.from(after),after,'soak');
++ assert.throws(()=>assertJournalUnchanged(journalFixture,after,'soak'));
++ assert.throws(()=>assertJournalUnchanged(Buffer.concat([after,Buffer.from('\nCHECK_FAILED')]),after,'soak'));
++ assert.notEqual(journalHash(journalFixture),journalHash(after));
++});
 diff --git a/qa/windows-package-candidate.ps1 b/qa/windows-package-candidate.ps1
 index 8b97a93..bbb942e 100644
 --- a/qa/windows-package-candidate.ps1
@@ -390,7 +455,7 @@ index 8b97a93..bbb942e 100644
  $sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
  "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')
 diff --git a/qa/windows-release-smoke.ps1 b/qa/windows-release-smoke.ps1
-index f6c4ffb..d2e825d 100644
+index f6c4ffb..a35cbf9 100644
 --- a/qa/windows-release-smoke.ps1
 +++ b/qa/windows-release-smoke.ps1
 @@ -16,14 +16,14 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
@@ -410,36 +475,67 @@ index f6c4ffb..d2e825d 100644
   $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($env:QA_LOCAL_ZIP){
     $stockCount=@($profiles | Where-Object Name -NotMatch '^kinq-split-').Count
     $generatedCount=@($profiles | Where-Object Name -Match '^kinq-split-').Count
-@@ -145,10 +145,20 @@ try {
+@@ -145,10 +145,33 @@ try {
     $summary.oldFilesPreserved=$existing.Count
   }
   @{LastInstallationPath=$attachedInstall;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
 + if($env:QA_LOCAL_ZIP){
 +   $journal=Join-Path $settings 'noir-action-journal-v1.txt'
 +   [IO.File]::WriteAllText($journal,"CHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED",[Text.UTF8Encoding]::new($false))
-+   $journalHash=(Get-FileHash -LiteralPath $journal).Hash
++   $journalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
++   $env:QA_JOURNAL_PATH=$journal
 +   $env:QA_JOURNAL_FIXTURE='1'
 + }
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
   $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
   try {
    node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-webview.mjs');$exit=$LASTEXITCODE
++  if($exit -ne 0){throw "Actual WebView2 test failed (exit $exit)"}
 +  if($env:QA_LOCAL_ZIP){
-+   if((Get-FileHash -LiteralPath $journal).Hash -cne $journalHash){throw 'Opening and filtering the action journal changed stored codes'}
++   $webview=Get-Content -LiteralPath (Join-Path $qa 'webview-result.json') -Raw | ConvertFrom-Json
++   $evidence=$webview.journal
++   if($null -eq $evidence -or $evidence.filteringPreserved -ne $true -or $evidence.soakPreserved -ne $true -or
++      @($evidence.filteredPages).Count -ne 2 -or 'Компоненты' -cnotin $evidence.filteredPages -or 'Контроль и откат' -cnotin $evidence.filteredPages -or
++      $evidence.initialSha256 -cne $journalHash){throw 'Missing independent read-only journal/filter verification'}
++   $allowed=if($webview.updateOutcome -ceq 'checked-no-update'){@('UPDATE_CURRENT')}elseif($webview.updateOutcome -ceq 'unavailable'){@('CHECK_FAILED','CHECK_CANCELLED')}else{@()}
++   if($evidence.updaterCode -cnotin $allowed){throw 'Explicit updater emitted an unexpected journal event'}
++   $expectedCodes=$evidence.updaterCode+"`nCHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED"
++   if([IO.File]::ReadAllText($journal,[Text.Encoding]::ASCII) -cne $expectedCodes){throw 'Explicit update or soak changed journal beyond the single expected event'}
++   $finalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
++   if($evidence.afterUpdateSha256 -cne $finalHash -or $evidence.afterSoakSha256 -cne $finalHash){throw 'Action journal bytes did not match update/soak evidence'}
 +   $summary.actionJournalPreserved=$true
++   $summary.actionJournalUpdaterCode=$evidence.updaterCode
 +  }
    if($env:QA_LOCAL_ZIP){
     $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
     $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
 diff --git a/qa/windows-webview.mjs b/qa/windows-webview.mjs
-index 0b8a084..e017887 100644
+index 0b8a084..9fdc965 100644
 --- a/qa/windows-webview.mjs
 +++ b/qa/windows-webview.mjs
-@@ -28,11 +28,34 @@ try{
+@@ -1,7 +1,16 @@
+ // Test the actual published EXE via WebView2's loopback debugging port, in an isolated QA directory.
+ import fs from 'node:fs/promises';
+ import path from 'node:path';
++import {journalFixture,assertJournalUnchanged,verifyUpdateEvent,journalHash} from './windows-journal-check.mjs';
+ const out=process.env.QA_OUT;
++const verifyJournal=process.env.QA_JOURNAL_FIXTURE === '1';
++const journalPath=process.env.QA_JOURNAL_PATH;
++let journalEvidence=null, afterUpdater=null;
++if(verifyJournal){
++ if(!journalPath || !path.isAbsolute(journalPath))throw new Error('Isolated journal path missing');
++ assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before application navigation');
++ journalEvidence={initialSha256:journalHash(journalFixture),filteredPages:[]};
++}
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ let target;
+ for(let i=0;i<60;i++){
+@@ -28,11 +37,37 @@ try{
    if(!info.active?.startsWith(name)||!info.main?.trim())throw new Error('Page did not render: '+name);
    results.push({name,active:info.active,mainTextLength:info.main.length});
    {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
-+  if(process.env.QA_JOURNAL_FIXTURE === '1' && (name==='Компоненты' || name==='Контроль и откат')){
++  if(verifyJournal && (name==='Компоненты' || name==='Контроль и откат')){
++   assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before opening '+name);
 +   const open=await evaluate(`(() => {const button=[...document.querySelectorAll('main button')].find(x=>x.innerText.trim()==='Журнал действий');if(!button||button.disabled)return false;button.click();return true})()`);
 +   if(!open)throw new Error('Action journal unavailable on '+name);
 +   let ready=false;
@@ -456,6 +552,8 @@ index 0b8a084..e017887 100644
 +   }
 +   const closed=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()==='Закрыть');if(!b)return false;b.click();return true})()`);
 +   if(!closed)throw new Error('Action journal close missing');await sleep(250);
++   assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'after closing '+name);
++   journalEvidence.filteredPages.push(name);
 +   results.at(-1).actionJournalCategoryControls=true;
 +  }
    if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
@@ -470,3 +568,41 @@ index 0b8a084..e017887 100644
    }
    if(name==='Контроль и откат'){
     const diagnostics=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return section ? {buttons:[...section.querySelectorAll('button')].map(b=>b.innerText),text:section.innerText}:null})()`);
+@@ -87,6 +122,11 @@ try{
+  if((!brand.svg && (!brand.image.length || !brand.image.every(x=>x.loaded))) || /PRIVATE EDITION/i.test(brand.privateBadge||'')) throw new Error('Public branding logo/label check failed: '+JSON.stringify(brand));
+  // The first-party static catalog may not yet be deployed on main for QA builds.
+  // Verify the real button terminates, differentiating checked/no-update from unavailable.
++ if(verifyJournal){
++  assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before explicit update check');
++  if(journalEvidence.filteredPages.length!==2)throw new Error('Both journal entry points must be tested');
++  journalEvidence.filteringPreserved=true;
++ }
+  const clicked=await evaluate(`(() => {const button=document.querySelector('[data-testid="kinq-check-updates"]'); if(!button || button.disabled)return false;button.click();return true})()`);
+  if(!clicked)throw new Error('Update check button unavailable in Settings');
+  let updateStatus='',updateOutcome='';
+@@ -98,6 +138,11 @@ try{
+  }
+  if(!updateOutcome)throw new Error('Update check did not reach a truthful terminal state: '+updateStatus);
+  if(updateOutcome==='unavailable')console.warn('Live catalog not confirmed: '+updateStatus+'; do not mark stable until owner publishes catalog and live check passes.');
++ if(verifyJournal){
++  afterUpdater=await fs.readFile(journalPath);
++  journalEvidence.updaterCode=verifyUpdateEvent(afterUpdater,updateOutcome);
++  journalEvidence.afterUpdateSha256=journalHash(afterUpdater);
++ }
+  const shot=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-update-check.png'),Buffer.from(shot.data,'base64'));
+  // Soak: exercise real app navigation repeatedly for 10 minutes, watching for JS exceptions or blank pages.
+  const duration=600000,start=Date.now();let cycles=0,navigations=0;
+@@ -112,7 +157,12 @@ try{
+   cycles++;await sleep(2000);
+  }
+  const soak={seconds:Math.round((Date.now()-start)/1000),cycles,navigations,exceptions:exceptions.length};console.log('10-minute navigation soak',JSON.stringify(soak));
+- await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions},null,2));
++ if(verifyJournal){
++  assertJournalUnchanged(await fs.readFile(journalPath),afterUpdater,'after navigation soak');
++  journalEvidence.afterSoakSha256=journalHash(afterUpdater);
++  journalEvidence.soakPreserved=true;
++ }
++ await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions,journal:journalEvidence},null,2));
+  console.log('Actual WebView2 application pages rendered:',results.length,'of',expected.length,'exceptions:',exceptions.length);
+  if(exceptions.length)throw new Error('WebView2 runtime reported uncaught exceptions');
+ } finally { ws.close(); }
