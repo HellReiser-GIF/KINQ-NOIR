@@ -1,7 +1,16 @@
 // Test the actual published EXE via WebView2's loopback debugging port, in an isolated QA directory.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {journalFixture,assertJournalUnchanged,verifyUpdateEvent,journalHash} from './windows-journal-check.mjs';
 const out=process.env.QA_OUT;
+const verifyJournal=process.env.QA_JOURNAL_FIXTURE === '1';
+const journalPath=process.env.QA_JOURNAL_PATH;
+let journalEvidence=null, afterUpdater=null;
+if(verifyJournal){
+ if(!journalPath || !path.isAbsolute(journalPath))throw new Error('Isolated journal path missing');
+ assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before application navigation');
+ journalEvidence={initialSha256:journalHash(journalFixture),filteredPages:[]};
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let target;
 for(let i=0;i<60;i++){
@@ -28,11 +37,37 @@ try{
   if(!info.active?.startsWith(name)||!info.main?.trim())throw new Error('Page did not render: '+name);
   results.push({name,active:info.active,mainTextLength:info.main.length});
   {try{const image=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-'+expected.indexOf(name)+'.png'),Buffer.from(image.data,'base64'));}catch(e){console.log('Screenshot unavailable:',name);}}
+  if(verifyJournal && (name==='Компоненты' || name==='Контроль и откат')){
+   assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before opening '+name);
+   const open=await evaluate(`(() => {const button=[...document.querySelectorAll('main button')].find(x=>x.innerText.trim()==='Журнал действий');if(!button||button.disabled)return false;button.click();return true})()`);
+   if(!open)throw new Error('Action journal unavailable on '+name);
+   let ready=false;
+   for(let i=0;i<30;i++){
+    ready=await evaluate(`!![...document.querySelectorAll('dialog[open] button')].find(b=>b.innerText.trim()==='Диагностика (1)')`);
+    if(ready)break;await sleep(250);
+   }
+   if(!ready)throw new Error('Journal fixture categories missing on '+name);
+   for(const [label,count,total] of [['Диагностика (1)',1,4],['Обновления (3)',3,4],['Все (4)',4,4]]){
+    const clicked=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});if(!b)return false;b.click();return true})()`);
+    if(!clicked)throw new Error('Missing category '+label);await sleep(150);
+    const detail=await evaluate(`(() => {const d=document.querySelector('dialog[open]'),b=[...d.querySelectorAll('button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});return {count:d.querySelectorAll('ol li').length,pressed:b?.getAttribute('aria-pressed'),text:d.innerText}})()`);
+    if(detail.count!==count||detail.pressed!=='true'||!detail.text.includes('Показано '+count+' из '+total))throw new Error('Incorrect journal count '+JSON.stringify(detail));
+   }
+   const closed=await evaluate(`(() => {const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.innerText.trim()==='Закрыть');if(!b)return false;b.click();return true})()`);
+   if(!closed)throw new Error('Action journal close missing');await sleep(250);
+   assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'after closing '+name);
+   journalEvidence.filteredPages.push(name);
+   results.at(-1).actionJournalCategoryControls=true;
+  }
   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
   if(name==='Компоненты'){
    const catalog=await evaluate(`(() => {const section=[...document.querySelectorAll('article')].find(x=>x.querySelector('h2')?.innerText==='Каталог стратегий');return section ? {button:[...section.querySelectorAll('button')].some(b=>b.innerText==='Проверить каталог'),text:section.innerText}:null})()`);
    if(!catalog?.button || !catalog.text.includes('доверенным ключом'))throw new Error('Signed strategy catalogue control missing');
    results.at(-1).strategyCatalogControls=true;
+   if(process.env.QA_JOURNAL_FIXTURE === '1'){
+    const version=await evaluate(`(() => ({title:document.querySelector('.kinq-update-card h2')?.innerText,changelog:document.querySelector('.kinq-candidate-changelog summary')?.innerText}))()`);
+    if(version.title!=='KINQ NOIR · 1.3.9'||version.changelog!=='Изменения версии 1.3.9')throw new Error('Candidate version or changelog mismatch '+JSON.stringify(version));
+   }
   }
   if(name==='Контроль и откат'){
    const diagnostics=await evaluate(`(() => {const section=document.querySelector('[data-testid="noir-service-diagnostics"]');return section ? {buttons:[...section.querySelectorAll('button')].map(b=>b.innerText),text:section.innerText}:null})()`);
@@ -87,6 +122,11 @@ try{
  if((!brand.svg && (!brand.image.length || !brand.image.every(x=>x.loaded))) || /PRIVATE EDITION/i.test(brand.privateBadge||'')) throw new Error('Public branding logo/label check failed: '+JSON.stringify(brand));
  // The first-party static catalog may not yet be deployed on main for QA builds.
  // Verify the real button terminates, differentiating checked/no-update from unavailable.
+ if(verifyJournal){
+  assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'before explicit update check');
+  if(journalEvidence.filteredPages.length!==2)throw new Error('Both journal entry points must be tested');
+  journalEvidence.filteringPreserved=true;
+ }
  const clicked=await evaluate(`(() => {const button=document.querySelector('[data-testid="kinq-check-updates"]'); if(!button || button.disabled)return false;button.click();return true})()`);
  if(!clicked)throw new Error('Update check button unavailable in Settings');
  let updateStatus='',updateOutcome='';
@@ -98,6 +138,11 @@ try{
  }
  if(!updateOutcome)throw new Error('Update check did not reach a truthful terminal state: '+updateStatus);
  if(updateOutcome==='unavailable')console.warn('Live catalog not confirmed: '+updateStatus+'; do not mark stable until owner publishes catalog and live check passes.');
+ if(verifyJournal){
+  afterUpdater=await fs.readFile(journalPath);
+  journalEvidence.updaterCode=verifyUpdateEvent(afterUpdater,updateOutcome);
+  journalEvidence.afterUpdateSha256=journalHash(afterUpdater);
+ }
  const shot=await cdp('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(out,'window-update-check.png'),Buffer.from(shot.data,'base64'));
  // Soak: exercise real app navigation repeatedly for 10 minutes, watching for JS exceptions or blank pages.
  const duration=600000,start=Date.now();let cycles=0,navigations=0;
@@ -112,7 +157,12 @@ try{
   cycles++;await sleep(2000);
  }
  const soak={seconds:Math.round((Date.now()-start)/1000),cycles,navigations,exceptions:exceptions.length};console.log('10-minute navigation soak',JSON.stringify(soak));
- await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions},null,2));
+ if(verifyJournal){
+  assertJournalUnchanged(await fs.readFile(journalPath),afterUpdater,'after navigation soak');
+  journalEvidence.afterSoakSha256=journalHash(afterUpdater);
+  journalEvidence.soakPreserved=true;
+ }
+ await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions,journal:journalEvidence},null,2));
  console.log('Actual WebView2 application pages rendered:',results.length,'of',expected.length,'exceptions:',exceptions.length);
  if(exceptions.length)throw new Error('WebView2 runtime reported uncaught exceptions');
 } finally { ws.close(); }

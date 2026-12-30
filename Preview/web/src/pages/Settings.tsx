@@ -121,7 +121,7 @@ export function openLicenses(workspace: Workspace) {
 }
 
 export function about(workspace: Workspace) {
-  const version = workspace.state.components.manager.installed || '1.3.8';
+  const version = workspace.state.components.manager.installed || '—';
   workspace.dialog({
     title: 'О KINQ NOIR',
     description: workspace.preview ? 'ZapretManager 2.0 Preview · интерактивный прототип интерфейса.' : `Версия ${version}`,

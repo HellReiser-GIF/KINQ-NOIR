@@ -16,14 +16,14 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
 }
 try {
  $zip=Join-Path $root 'release.zip'
- if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.8 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.9 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
  $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
  if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
  if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
  Expand-Archive $zip (Join-Path $root 'extract') -Force
  $exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File);if($exes.Count -ne 1){throw 'Expected one published application'};$manager=$exes[0].FullName;$install=$exes[0].Directory.FullName;$bin=Join-Path $install 'bin';$engine=Join-Path $bin 'winws2.exe'
  $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
- if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.8.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
+ if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.9.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
  $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($env:QA_LOCAL_ZIP){
    $stockCount=@($profiles | Where-Object Name -NotMatch '^kinq-split-').Count
    $generatedCount=@($profiles | Where-Object Name -Match '^kinq-split-').Count
@@ -145,10 +145,33 @@ try {
    $summary.oldFilesPreserved=$existing.Count
  }
  @{LastInstallationPath=$attachedInstall;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
+ if($env:QA_LOCAL_ZIP){
+   $journal=Join-Path $settings 'noir-action-journal-v1.txt'
+   [IO.File]::WriteAllText($journal,"CHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED",[Text.UTF8Encoding]::new($false))
+   $journalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
+   $env:QA_JOURNAL_PATH=$journal
+   $env:QA_JOURNAL_FIXTURE='1'
+ }
  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
  $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
  try {
   node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-webview.mjs');$exit=$LASTEXITCODE
+  if($exit -ne 0){throw "Actual WebView2 test failed (exit $exit)"}
+  if($env:QA_LOCAL_ZIP){
+   $webview=Get-Content -LiteralPath (Join-Path $qa 'webview-result.json') -Raw | ConvertFrom-Json
+   $evidence=$webview.journal
+   if($null -eq $evidence -or $evidence.filteringPreserved -ne $true -or $evidence.soakPreserved -ne $true -or
+      @($evidence.filteredPages).Count -ne 2 -or 'Компоненты' -cnotin $evidence.filteredPages -or 'Контроль и откат' -cnotin $evidence.filteredPages -or
+      $evidence.initialSha256 -cne $journalHash){throw 'Missing independent read-only journal/filter verification'}
+   $allowed=if($webview.updateOutcome -ceq 'checked-no-update'){@('UPDATE_CURRENT')}elseif($webview.updateOutcome -ceq 'unavailable'){@('CHECK_FAILED','CHECK_CANCELLED')}else{@()}
+   if($evidence.updaterCode -cnotin $allowed){throw 'Explicit updater emitted an unexpected journal event'}
+   $expectedCodes=$evidence.updaterCode+"`nCHECK_FAILED`nDIAGNOSTIC_COMPLETED`nUPDATE_CURRENT`nCHECK_FAILED"
+   if([IO.File]::ReadAllText($journal,[Text.Encoding]::ASCII) -cne $expectedCodes){throw 'Explicit update or soak changed journal beyond the single expected event'}
+   $finalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
+   if($evidence.afterUpdateSha256 -cne $finalHash -or $evidence.afterSoakSha256 -cne $finalHash){throw 'Action journal bytes did not match update/soak evidence'}
+   $summary.actionJournalPreserved=$true
+   $summary.actionJournalUpdaterCode=$evidence.updaterCode
+  }
   if($env:QA_LOCAL_ZIP){
    $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
    $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"

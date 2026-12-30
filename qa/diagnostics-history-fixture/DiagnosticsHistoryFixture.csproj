@@ -22,7 +22,7 @@
     <Compile Include="../../Services/KinqSplitVerifiedRelease.cs" Link="KinqSplitVerifiedRelease.cs" />
     <Compile Include="../../Tests/KinqSignedInitialCatalogueTests.cs" Link="KinqSignedInitialCatalogueTests.cs" />
     <None Include="../../qa/fixtures/strategy-catalog-seq3.json" Link="strategy-catalog.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../updates/strategy-catalog.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../qa/fixtures/strategy-catalog-seq4.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Tests/ActualCatalogueSeq4Tests.cs" Link="ActualCatalogueSeq4Tests.cs" />
     <Compile Include="../../Tests/KinqServiceDiagnosticHistoryTests.cs" Link="KinqServiceDiagnosticHistoryTests.cs" />
     <Compile Include="../../Tests/KinqServiceDiagnosticTrendTests.cs" Link="KinqServiceDiagnosticTrendTests.cs" />
