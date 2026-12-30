@@ -1,8 +1,8 @@
-# Independently signed strategy catalogue (1.3.8 stable)
+# Independently signed strategy catalogue (1.3.9 stable)
 
 The separate owner-approved RSA-4096 public SPKI is pinned. Fingerprint SHA-256:
 `206c55adcb341440ac2de7272a3b0a5f8fbeb41e4783620bb779e5421f6f4908`.
-The private key remains protected offline; public catalogue sequence 4 is signed for clients 1.3.3–1.3.8 (the same 32 recipes). Signed envelope SHA-256: f3e37866b124afbc43110dff9f8cc735815f2847eb22b81f1c73b0b6aa9d43ac. Prior sequence 3 (acec25b2bd403efb1a931606b9ebe3a758f254ac5037fa83b448c10c1c63bfba) covered 1.3.3–1.3.5. Do not copy any APK signing key or create a release key in CI.
+The private key remains protected offline; public catalogue sequence 5 is signed for clients 1.3.3–1.3.9 (the same 32 recipes). Signed envelope SHA-256: e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e. Prior sequence 4 covered 1.3.3–1.3.8 (f3e37866b124afbc43110dff9f8cc735815f2847eb22b81f1c73b0b6aa9d43ac). Prior sequence 3 (acec25b2bd403efb1a931606b9ebe3a758f254ac5037fa83b448c10c1c63bfba) covered 1.3.3–1.3.5. Do not copy any APK signing key or create a release key in CI.
 The envelope contains Base64 exact UTF-8 JSON
 payload, lowercase SHA-256 of payload, and Base64 RSA PKCS#1 v1.5 SHA-256 signature.
 No downloaded code, BAT, shell text, URLs, paths, URLs for keys or domain names are
@@ -85,3 +85,5 @@ This opens localhost-only SOCKS5 listeners, verifies handshake, and terminates e
 These checks establish command construction and parser/startup validity, not live service success.
 
 Published sequence 4 (verified 29 Dec 2026): same 32 recipes, engines and pinned RSA key; compatibility 1.3.3–1.3.8. Signed envelope SHA-256: f3e37866b124afbc43110dff9f8cc735815f2847eb22b81f1c73b0b6aa9d43ac. Previous exact sequence 3 retained as a separate test fixture. Both platform QA and public signed envelope SHA-256 were verified; no universal network success is implied.
+
+Published sequence 5 (verified 2026-12-30): same 32 recipes, engines and pinned RSA key; compatibility 1.3.3–1.3.9. Signed envelope SHA-256: e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e. Sequence 4 retained as an exact separate test fixture. No universal network success is implied.
