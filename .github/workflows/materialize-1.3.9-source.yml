@@ -1,0 +1,68 @@
+name: Materialize exact 1.3.9 source (one-time, no workflow changes)
+on:
+  push:
+    branches: ['qa/1.3.9-source-materialize']
+    paths: ['.github/workflows/materialize-1.3.9-source.yml']
+permissions:
+  contents: read
+jobs:
+  stage-ordinary-source:
+    if: github.repository == 'HellReiser-GIF/KINQ-NOIR' && github.ref == 'refs/heads/qa/1.3.9-source-materialize' && github.event.before == '182b7fe2487e6d3ec054af8c02ba7a201b8bece0'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify source patch and create only absent staging branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='5479b2a2886335362fbf75e4478db5a3276f9e91'
+          transport='182b7fe2487e6d3ec054af8c02ba7a201b8bece0'
+          patch='win-139-final-qa-signed-seq5.patch'
+          source_ref='refs/heads/qa/1.3.9-source-materialize'
+          target='refs/heads/release-prep/windows-1.3.9'
+          workflow='.github/workflows/windows-candidate.yml'
+          own='.github/workflows/materialize-1.3.9-source.yml'
+          tag='refs/tags/windows-v1.3.9'
+          test "$GITHUB_REPOSITORY" = 'HellReiser-GIF/KINQ-NOIR'
+          test "$GITHUB_REF" = "$source_ref"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$transport"
+          test "$(git diff --name-only "$transport" HEAD)" = "$own"
+          test -z "$(git status --porcelain)"
+          git show "$transport:$patch" > "$RUNNER_TEMP/exact.patch"
+          echo '605970bb4d6831d496b3c2042adc8860a8078ce0d2259868537ce1ada138515e  '"$RUNNER_TEMP/exact.patch" | sha256sum -c -
+          check_refs() {
+            current=$(git ls-remote --refs origin refs/heads/main "$source_ref" "$target" "$tag")
+            test "$(printf '%s\n' "$current" | awk '$2=="refs/heads/main" {print $1}')" = "$base"
+            test "$(printf '%s\n' "$current" | awk -v ref="$source_ref" '$2==ref {print $1}')" = "$GITHUB_SHA"
+            test -z "$(printf '%s\n' "$current" | awk -v ref="$target" '$2==ref {print $1}')"
+            test -z "$(printf '%s\n' "$current" | awk -v ref="$tag" '$2==ref {print $1}')"
+          }
+          check_refs
+          git checkout --detach "$base"
+          git apply --index "$RUNNER_TEMP/exact.patch"
+          git diff --cached --check
+          test "$(git diff --cached --name-only | wc -l)" -eq 24
+          test "$(git write-tree)" = '4ced9d6c0494b56db28ad602b3763c881f50ed7c'
+          echo 'Verified complete intended source tree; workflow file will be updated by owner separately.'
+          git restore --source "$base" --staged --worktree -- "$workflow"
+          git diff --cached --quiet -- .github/workflows
+          git diff --cached --check
+          test "$(git diff --cached --name-only | wc -l)" -eq 23
+          test "$(git write-tree)" = '99e23b9241c5892375a600acaff5a35f4f0a80ec'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Materialize verified 1.3.9 source; keep workflow unchanged pending owner edit'
+          test "$(git rev-parse HEAD^)" = "$base"
+          test "$(git rev-parse 'HEAD^{tree}')" = '99e23b9241c5892375a600acaff5a35f4f0a80ec'
+          test -z "$(git status --porcelain)"
+          git diff --quiet "$base" HEAD -- .github/workflows
+          check_refs
+          git push origin "HEAD:$target"
+          observed=$(git ls-remote --refs origin "$target")
+          test "$(printf '%s\n' "$observed" | awk -v ref="$target" '$2==ref {print $1}')" = "$(git rev-parse HEAD)"
+          echo "Staging source commit: $(git rev-parse HEAD)"
+          echo "Staging tree: $(git rev-parse 'HEAD^{tree}')"
