@@ -1,4 +1,4 @@
-name: Windows 1.4.0 final signed-catalog native QA (not release)
+name: Windows 1.4.0 finalized document package native QA (not release)
 on:
   push:
     branches: [qa/windows-1.4.0-final-signed-qa]
@@ -26,19 +26,20 @@ jobs:
           if (($changed -join "`n") -cne ($expected -join "`n")) {throw 'Unexpected transport delta'}
           $patch=Join-Path $env:RUNNER_TEMP 'windows-v140-final-signed-qa.patch'
           [IO.File]::WriteAllBytes($patch,[Convert]::FromBase64String((Get-Content 'qa/windows-v140-final-signed-qa.patch.b64' -Raw)))
-          if ((Get-FileHash $patch -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a9ecc476a1b078e01bbf5b97012e75c84a583c468be9d36335394f4076991a95') {throw 'Exact patch hash mismatch'}
+          if ((Get-FileHash $patch -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'cea7004f8bf09b5abadc962fe23bdc24b2b4befe024def8f6f29a5a9b8f80a0a') {throw 'Exact patch hash mismatch'}
           git checkout --detach $base
           if ((git rev-parse HEAD:).Trim() -ne 'a893025b1afe029a010f37b4bae4c963fddcc421') {throw 'Exact public base tree mismatch'}
           git apply --index $patch
-          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact final source tree mismatch'}
+          if ((git write-tree).Trim() -ne 'bd3275624ed055f291dafa97be6b0c34571295c5') {throw 'Exact final source tree mismatch'}
           git diff --cached --check
           if ((Get-FileHash 'updates/strategy-catalog.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e') {throw 'Stable seq5 changed'}
+          if ((git rev-parse ':updates/stable-releases.json').Trim() -ne '1bd6558a9c76e6128b9504b80ff8c533242df163') {throw 'Stable release index changed'}
           # git apply --index can materialize the newly added fixture before the new
           # -text attribute takes effect on Windows. The exact index already passed.
           $attr=(git check-attr text -- qa/fixtures/strategy-catalog-seq6.json).Trim()
           if(!$attr.EndsWith(': text: unset',[StringComparison]::Ordinal)){throw 'Signed QA fixture is not marked -text'}
           git checkout-index --force -- qa/fixtures/strategy-catalog-seq6.json
-          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact source tree changed after re-materializing verified fixture'}
+          if ((git write-tree).Trim() -ne 'bd3275624ed055f291dafa97be6b0c34571295c5') {throw 'Exact source tree changed after re-materializing verified fixture'}
           if ((Get-FileHash 'qa/fixtures/strategy-catalog-seq6.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne '23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133') {throw 'Signed QA fixture hash mismatch'}
       - uses: actions/setup-node@v4
         with:
@@ -63,7 +64,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-v140-final-source-test-results
+          name: windows-v140-doc-final-source-test-results
           path: qa-results
           if-no-files-found: warn
   package-and-smoke:
@@ -87,19 +88,20 @@ jobs:
           if (($changed -join "`n") -cne ($expected -join "`n")) {throw 'Unexpected transport delta'}
           $patch=Join-Path $env:RUNNER_TEMP 'windows-v140-final-signed-qa.patch'
           [IO.File]::WriteAllBytes($patch,[Convert]::FromBase64String((Get-Content 'qa/windows-v140-final-signed-qa.patch.b64' -Raw)))
-          if ((Get-FileHash $patch -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a9ecc476a1b078e01bbf5b97012e75c84a583c468be9d36335394f4076991a95') {throw 'Exact patch hash mismatch'}
+          if ((Get-FileHash $patch -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'cea7004f8bf09b5abadc962fe23bdc24b2b4befe024def8f6f29a5a9b8f80a0a') {throw 'Exact patch hash mismatch'}
           git checkout --detach $base
           if ((git rev-parse HEAD:).Trim() -ne 'a893025b1afe029a010f37b4bae4c963fddcc421') {throw 'Exact public base tree mismatch'}
           git apply --index $patch
-          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact final source tree mismatch'}
+          if ((git write-tree).Trim() -ne 'bd3275624ed055f291dafa97be6b0c34571295c5') {throw 'Exact final source tree mismatch'}
           git diff --cached --check
           if ((Get-FileHash 'updates/strategy-catalog.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e') {throw 'Stable seq5 changed'}
+          if ((git rev-parse ':updates/stable-releases.json').Trim() -ne '1bd6558a9c76e6128b9504b80ff8c533242df163') {throw 'Stable release index changed'}
           # git apply --index can materialize the newly added fixture before the new
           # -text attribute takes effect on Windows. The exact index already passed.
           $attr=(git check-attr text -- qa/fixtures/strategy-catalog-seq6.json).Trim()
           if(!$attr.EndsWith(': text: unset',[StringComparison]::Ordinal)){throw 'Signed QA fixture is not marked -text'}
           git checkout-index --force -- qa/fixtures/strategy-catalog-seq6.json
-          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact source tree changed after re-materializing verified fixture'}
+          if ((git write-tree).Trim() -ne 'bd3275624ed055f291dafa97be6b0c34571295c5') {throw 'Exact source tree changed after re-materializing verified fixture'}
           if ((Get-FileHash 'qa/fixtures/strategy-catalog-seq6.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne '23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133') {throw 'Signed QA fixture hash mismatch'}
       - uses: actions/setup-node@v4
         with:
@@ -110,6 +112,38 @@ jobs:
       - name: Build candidate from current sources and verified original engine
         shell: pwsh
         run: ./qa/windows-package-candidate.ps1
+      - name: Verify corrected public documents inside exact candidate ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          if (!(Test-Path -LiteralPath $env:QA_LOCAL_ZIP)) {throw 'Candidate package missing'}
+          $actual=(Get-FileHash -LiteralPath $env:QA_LOCAL_ZIP -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $env:QA_EXPECTED_SHA -or $actual -eq '9078df1a02055889c65455e1a61e872f76b0f26bf15e094842272e4e79493504') {throw 'Unexpected corrected candidate package identity'}
+          $zip=[IO.Compression.ZipFile]::OpenRead($env:QA_LOCAL_ZIP)
+          try {
+            function Read-OneDoc([string]$path) {
+              $e=@($zip.Entries | Where-Object { $_.FullName.Replace([char]92,[char]47) -ceq $path })
+              if ($e.Count -ne 1 -or $e[0].Length -gt 262144) {throw "Missing, ambiguous or oversized document: $path"}
+              $reader=[IO.StreamReader]::new($e[0].Open(),[Text.UTF8Encoding]::new($false,$true),$true)
+              try {return $reader.ReadToEnd().Replace("`r`n","`n")} finally {$reader.Dispose()}
+            }
+            $prefix='KINQ-NOIR-Windows-1.4.0-PUBLIC/'
+            $expectedDocs=@{
+              'START-RU.txt'='b220f852cc434ff146e243e40ddec66a2cddf69b573e7f62d18b2cc7093f50ae'
+              'CHANGELOG.md'='2a1f17994c6ed64c7b323dc89d0c09959b6db3d79607516a6e1e906f8d3bf936'
+              'docs/INTERFACE_LAYOUT_140_CANDIDATE_RU.md'='5d8465908e728e09fd8eb16617c71af114f8e621bff99a4f2d0fa8932b63f025'
+            }
+            foreach($key in $expectedDocs.Keys){
+              $text=Read-OneDoc ($prefix+$key)
+              $sha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+              if ($sha -cne $expectedDocs[$key]) {throw "Corrected archive document hash mismatch: $key"}
+            }
+            $quick=Read-OneDoc ($prefix+'00-НАЧАТЬ-ЗДЕСЬ.txt')
+            if (($quick -split "`n")[0] -cne 'KINQ NOIR 1.4.0 — Windows 10/11 x64') {throw 'Quick-start title stale'}
+            if (@($zip.Entries | Where-Object { $_.Name -ceq 'strategy-catalog-seq6.json' }).Count -ne 0) {throw 'Signed QA-only fixture leaked into package'}
+            Write-Host "Corrected public documents verified (3 exact normalized-text SHA256 + generated quick-start title); package SHA256=$actual"
+          } finally {$zip.Dispose()}
       - name: Test candidate ZIP, full verified strategy pack, driver and actual UI
         shell: pwsh
         run: ./qa/windows-release-smoke.ps1
@@ -117,11 +151,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-v140-final-native-qa
+          name: windows-v140-doc-final-native-qa
           path: qa-results
           if-no-files-found: warn
       - name: Upload tested candidate
         uses: actions/upload-artifact@v4
         with:
-          name: windows-v140-final-candidate-NOT-RELEASE
+          name: windows-v140-doc-final-candidate-NOT-RELEASE
           path: candidate-dist
