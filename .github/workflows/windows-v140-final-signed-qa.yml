@@ -1,0 +1,115 @@
+name: Windows 1.4.0 final signed-catalog native QA (not release)
+on:
+  push:
+    branches: [qa/windows-1.4.0-final-signed-qa]
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify isolated QA transport and exact final source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          $base='ef0f724ce388e1af58ff8fa0b82aed9fe4704554'
+          git merge-base --is-ancestor $base HEAD
+          $changed=@(git diff --name-only $base HEAD | Sort-Object)
+          $expected=@('.github/workflows/windows-v140-final-signed-qa.yml','qa/windows-v140-final-signed-qa.patch.b64')
+          if (($changed -join "`n") -cne ($expected -join "`n")) {throw 'Unexpected transport delta'}
+          $patch=Join-Path $env:RUNNER_TEMP 'windows-v140-final-signed-qa.patch'
+          [IO.File]::WriteAllBytes($patch,[Convert]::FromBase64String((Get-Content 'qa/windows-v140-final-signed-qa.patch.b64' -Raw)))
+          if ((Get-FileHash $patch -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a9ecc476a1b078e01bbf5b97012e75c84a583c468be9d36335394f4076991a95') {throw 'Exact patch hash mismatch'}
+          git checkout --detach $base
+          if ((git rev-parse HEAD:).Trim() -ne 'a893025b1afe029a010f37b4bae4c963fddcc421') {throw 'Exact public base tree mismatch'}
+          git apply --index $patch
+          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact final source tree mismatch'}
+          git diff --cached --check
+          if ((Get-FileHash 'updates/strategy-catalog.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e') {throw 'Stable seq5 changed'}
+          if ((Get-FileHash 'qa/fixtures/strategy-catalog-seq6.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne '23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133') {throw 'Signed QA fixture hash mismatch'}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Isolated journal test harness fixtures
+        run: node --test qa/windows-journal-check.test.mjs
+      - name: Web interface tests
+        working-directory: Preview/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+      - name: Static catalog generator fixtures
+        shell: pwsh
+        run: ./qa/windows-catalog-generator-tests.ps1
+      - name: Native Windows tests
+        run: dotnet test Tests/ZapretManager.Tests.csproj -c Release --logger "trx;LogFileName=windows-tests.trx" --results-directory qa-results
+      - name: Upload source test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-v140-final-source-test-results
+          path: qa-results
+          if-no-files-found: warn
+  package-and-smoke:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify isolated QA transport and exact final source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          $base='ef0f724ce388e1af58ff8fa0b82aed9fe4704554'
+          git merge-base --is-ancestor $base HEAD
+          $changed=@(git diff --name-only $base HEAD | Sort-Object)
+          $expected=@('.github/workflows/windows-v140-final-signed-qa.yml','qa/windows-v140-final-signed-qa.patch.b64')
+          if (($changed -join "`n") -cne ($expected -join "`n")) {throw 'Unexpected transport delta'}
+          $patch=Join-Path $env:RUNNER_TEMP 'windows-v140-final-signed-qa.patch'
+          [IO.File]::WriteAllBytes($patch,[Convert]::FromBase64String((Get-Content 'qa/windows-v140-final-signed-qa.patch.b64' -Raw)))
+          if ((Get-FileHash $patch -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a9ecc476a1b078e01bbf5b97012e75c84a583c468be9d36335394f4076991a95') {throw 'Exact patch hash mismatch'}
+          git checkout --detach $base
+          if ((git rev-parse HEAD:).Trim() -ne 'a893025b1afe029a010f37b4bae4c963fddcc421') {throw 'Exact public base tree mismatch'}
+          git apply --index $patch
+          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact final source tree mismatch'}
+          git diff --cached --check
+          if ((Get-FileHash 'updates/strategy-catalog.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e') {throw 'Stable seq5 changed'}
+          if ((Get-FileHash 'qa/fixtures/strategy-catalog-seq6.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne '23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133') {throw 'Signed QA fixture hash mismatch'}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build candidate from current sources and verified original engine
+        shell: pwsh
+        run: ./qa/windows-package-candidate.ps1
+      - name: Test candidate ZIP, full verified strategy pack, driver and actual UI
+        shell: pwsh
+        run: ./qa/windows-release-smoke.ps1
+      - name: Upload QA results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-v140-final-native-qa
+          path: qa-results
+          if-no-files-found: warn
+      - name: Upload tested candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-v140-final-candidate-NOT-RELEASE
+          path: candidate-dist
