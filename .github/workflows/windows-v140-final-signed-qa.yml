@@ -33,6 +33,12 @@ jobs:
           if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact final source tree mismatch'}
           git diff --cached --check
           if ((Get-FileHash 'updates/strategy-catalog.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e') {throw 'Stable seq5 changed'}
+          # git apply --index can materialize the newly added fixture before the new
+          # -text attribute takes effect on Windows. The exact index already passed.
+          $attr=(git check-attr text -- qa/fixtures/strategy-catalog-seq6.json).Trim()
+          if(!$attr.EndsWith(': text: unset',[StringComparison]::Ordinal)){throw 'Signed QA fixture is not marked -text'}
+          git checkout-index --force -- qa/fixtures/strategy-catalog-seq6.json
+          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact source tree changed after re-materializing verified fixture'}
           if ((Get-FileHash 'qa/fixtures/strategy-catalog-seq6.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne '23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133') {throw 'Signed QA fixture hash mismatch'}
       - uses: actions/setup-node@v4
         with:
@@ -88,6 +94,12 @@ jobs:
           if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact final source tree mismatch'}
           git diff --cached --check
           if ((Get-FileHash 'updates/strategy-catalog.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e') {throw 'Stable seq5 changed'}
+          # git apply --index can materialize the newly added fixture before the new
+          # -text attribute takes effect on Windows. The exact index already passed.
+          $attr=(git check-attr text -- qa/fixtures/strategy-catalog-seq6.json).Trim()
+          if(!$attr.EndsWith(': text: unset',[StringComparison]::Ordinal)){throw 'Signed QA fixture is not marked -text'}
+          git checkout-index --force -- qa/fixtures/strategy-catalog-seq6.json
+          if ((git write-tree).Trim() -ne 'ce055eb60cf7d52de75a641384818c7934b2bf91') {throw 'Exact source tree changed after re-materializing verified fixture'}
           if ((Get-FileHash 'qa/fixtures/strategy-catalog-seq6.json' -Algorithm SHA256).Hash.ToLowerInvariant() -ne '23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133') {throw 'Signed QA fixture hash mismatch'}
       - uses: actions/setup-node@v4
         with:
