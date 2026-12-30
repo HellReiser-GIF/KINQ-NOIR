@@ -46,7 +46,7 @@ export function Diagnostics() {
   const total = diagnostic.total ?? (ctx.preview ? checks.length + (state.zapret === 'error' ? 1 : 0) : visible.length);
 
   function report() {
-    openReport(ctx, 'Отчёт диагностики', ['ZapretManager · диагностика', '',
+    openReport(ctx, 'Отчёт диагностики', ['KINQ NOIR · диагностика', '',
       ...visible.flatMap(check => [`${check.tone === 'ok' ? 'OK' : check.tone === 'error' ? 'Ошибка' : 'Внимание'} · ${check.name}`,
         check.detail, ...(check.action ? [check.action] : []), ''])].join('\n'));
   }

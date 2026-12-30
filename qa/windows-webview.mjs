@@ -27,6 +27,60 @@ try{
  await cdp('Runtime.enable');await cdp('Page.enable');
  let ready=false;for(let i=0;i<20;i++){ready=await evaluate(`!!document.querySelector('nav[aria-label="Основная навигация"]') && !!window.chrome?.webview`);if(ready)break;await sleep(500)}
  if(!ready)throw new Error('WebView loads but application navigation never became ready');
+ const publicBrandIdentity=await evaluate(`(() => ({title:document.title,wordmark:document.querySelector('.kinq-wordmark strong')?.textContent?.trim(),subtitle:document.querySelector('.kinq-wordmark small')?.textContent?.trim()}))()`);
+ if(publicBrandIdentity.title!=='KINQ NOIR'||publicBrandIdentity.wordmark!=='KINQ.'||publicBrandIdentity.subtitle!=='NOIR')throw new Error('Public branding mismatch '+JSON.stringify(publicBrandIdentity));
+ console.log('Actual KINQ NOIR title and wordmark verified');
+ const verifyLayout=process.env.QA_LAYOUT_TEST==='1';
+ let layoutEvidence=null;
+ const layoutKey='kinq-noir.interface-layout.v1';
+ const activeMode=()=>evaluate(`document.querySelector('.app-shell')?.dataset.layoutMode`);
+ const navIds=()=>evaluate(`Array.from(document.querySelectorAll('nav [data-layout-nav]')).map(b=>b.dataset.layoutNav)`);
+ const cardIds=()=>evaluate(`Array.from(document.querySelectorAll('[data-layout-card]')).map(b=>b.dataset.layoutCard)`);
+ const click=async selector=>{
+  const clicked=await evaluate(`(() => {const b=document.querySelector(${JSON.stringify(selector)});if(!b||b.disabled)return false;b.click();return true})()`);
+  if(!clicked)throw new Error('Interface control missing: '+selector); await sleep(250);
+ };
+ const textClick=async (scope,label)=>{
+  const clicked=await evaluate(`(() => {const b=[...document.querySelectorAll(${JSON.stringify(scope)}+' button')].find(x=>x.innerText.trim()===${JSON.stringify(label)});if(!b||b.disabled)return false;b.click();return true})()`);
+  if(!clicked)throw new Error('Interface text control missing: '+label);await sleep(250);
+ };
+ const required=['overview','profiles','components','settings','more'];
+ const assertSimple=async()=>{
+  const ids=await navIds(),extra=ids.filter(id=>!required.includes(id));
+  if(await activeMode()!=='simple'||!required.every(id=>ids.includes(id))||extra.some(id=>id!=='diagnostics'))throw new Error('Unsafe simple navigation '+JSON.stringify(ids));
+ };
+ if(verifyLayout){
+  const settingsPath=process.env.QA_LAYOUT_SETTINGS_PATH;
+  if(!settingsPath||!path.isAbsolute(settingsPath))throw new Error('Isolated settings path missing');
+  const initialSettings=await fs.readFile(settingsPath);
+  await assertSimple();
+  if((await cardIds()).length||!await evaluate(`!!document.querySelector('.overview-primary')`))throw new Error('Simple landing content missing or overloaded');
+  const defaultNav=await navIds();
+  await click('[data-layout-nav="more"]');
+  if(await evaluate(`document.querySelectorAll('dialog[open] .navigation-search-results button').length`)!==11)throw new Error('More must expose all eleven pages');
+  await textClick('dialog[open]','Telegram');
+  if(await evaluate(`document.querySelector('.kinq-topbar strong')?.innerText`)!=='Telegram'||await evaluate(`document.querySelector('[data-layout-nav=more]')?.getAttribute('aria-current')`)!=='page')throw new Error('Hidden page route/current state failed');
+  await click('[data-layout-nav="settings"]');
+  if(!await evaluate(`!!document.querySelector('[data-testid=kinq-check-updates]') && document.querySelectorAll('details.settings-section:not([open])').length===2`))throw new Error('Simple settings lost updater or advanced disclosure');
+  await textClick('[data-testid="interface-layout-settings"]','Свой');
+  await click('[aria-label="Раздел: Память сетей"]');
+  await click('[aria-label="Карточка: Недавние события"]');
+  const stored=await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(layoutKey)}))`);
+  if(JSON.stringify(stored)!==JSON.stringify({schema:1,mode:'custom',pages:['memory'],cards:['recentActivity']}))throw new Error('Custom settings mismatch '+JSON.stringify(stored));
+  if(!(await navIds()).includes('memory'))throw new Error('Custom navigation not projected');
+  await click('[data-layout-nav="overview"]');
+  if(JSON.stringify(await cardIds())!==JSON.stringify(['recentActivity']))throw new Error('Custom cards mismatch');
+  await click('[data-layout-nav="settings"]');
+  await textClick('[data-testid="interface-layout-settings"]','Сбросить интерфейс');
+  await assertSimple();
+  if(JSON.stringify(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(layoutKey)}))`))!==JSON.stringify({schema:1,mode:'simple',pages:[],cards:[]}))throw new Error('Reset did not clear visual selection');
+  // Run every original full-navigation and journal assertion without weakening them.
+  await textClick('[data-testid="interface-layout-settings"]','Расширенный');
+  if(await activeMode()!=='advanced'||(await navIds()).length!==12)throw new Error('Advanced mode must expose all routes plus More');
+  if(!(await fs.readFile(settingsPath)).equals(initialSettings))throw new Error('Visual changes modified isolated native settings bytes');
+  if(verifyJournal)assertJournalUnchanged(await fs.readFile(journalPath),journalFixture,'after visual-only changes');
+  layoutEvidence={defaultNav,moreAll:true,hiddenRoute:true,custom:stored,reset:true,advancedAll:true,nativeSettingsUnchanged:true};
+ }
  const labels=await evaluate(`Array.from(document.querySelectorAll('nav button')).map(b=>b.getAttribute('aria-label'))`);
  const expected=['Обзор','Стратегии','Smart Split','Память сетей','Игровая защита','Контроль и откат','Telegram','Сеть','Компоненты','Диагностика','Настройки'];
  const results=[];
@@ -59,6 +113,13 @@ try{
    journalEvidence.filteredPages.push(name);
    results.at(-1).actionJournalCategoryControls=true;
   }
+  if(name==='Настройки'){
+   await textClick('main','О программе');
+   const identity=await evaluate(`(() => {const dialog=document.querySelector('dialog[open]');return {name:dialog?.querySelector('.about-content strong')?.innerText,notice:dialog?.querySelector('.about-disclaimer')?.innerText,projects:dialog?.querySelector('.about-projects')?.innerText}})()`);
+   if(identity?.name!=='KINQ NOIR 1.4.0'||identity.notice!=='KINQ NOIR — самостоятельная сборка на основе ZapretManager (Valturere), не официальный проект Flowseal или Zapret.'||!identity.projects?.includes('Flowseal/zapret-discord-youtube')||!identity.projects?.includes('bol-van/zapret'))throw new Error('Public About identity or upstream credit mismatch '+JSON.stringify(identity));
+   await textClick('dialog[open]','Закрыть');
+   results.at(-1).publicAboutIdentityAndUpstreamCredit=true;
+  }
   if(name==='Стратегии'){const rows=await evaluate(`Array.from(document.querySelectorAll('main tr')).length`); results.at(-1).visibleRows=rows;}
   if(name==='Компоненты'){
    const catalog=await evaluate(`(() => {const section=[...document.querySelectorAll('article')].find(x=>x.querySelector('h2')?.innerText==='Каталог стратегий');return section ? {button:[...section.querySelectorAll('button')].some(b=>b.innerText==='Проверить каталог'),text:section.innerText}:null})()`);
@@ -66,7 +127,7 @@ try{
    results.at(-1).strategyCatalogControls=true;
    if(process.env.QA_JOURNAL_FIXTURE === '1'){
     const version=await evaluate(`(() => ({title:document.querySelector('.kinq-update-card h2')?.innerText,changelog:document.querySelector('.kinq-candidate-changelog summary')?.innerText}))()`);
-    if(version.title!=='KINQ NOIR · 1.3.9'||version.changelog!=='Изменения версии 1.3.9')throw new Error('Candidate version or changelog mismatch '+JSON.stringify(version));
+    if(version.title!=='KINQ NOIR · 1.4.0'||version.changelog!=='Изменения версии 1.4.0')throw new Error('Candidate version or changelog mismatch '+JSON.stringify(version));
    }
   }
   if(name==='Контроль и откат'){
@@ -162,7 +223,19 @@ try{
   journalEvidence.afterSoakSha256=journalHash(afterUpdater);
   journalEvidence.soakPreserved=true;
  }
- await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions,journal:journalEvidence},null,2));
+ if(verifyLayout){
+  // Leave synthetic custom state for a separate, real application restart test.
+  await click('[data-layout-nav="settings"]');
+  await textClick('[data-testid="interface-layout-settings"]','Сбросить интерфейс');
+  await textClick('[data-testid="interface-layout-settings"]','Свой');
+  await click('[aria-label="Раздел: Память сетей"]');
+  await click('[aria-label="Карточка: Недавние события"]');
+  if(JSON.stringify(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(layoutKey)}))`))!==JSON.stringify(layoutEvidence.custom))throw new Error('Custom state not ready for native restart');
+  if(verifyJournal)assertJournalUnchanged(await fs.readFile(journalPath),afterUpdater,'after custom persistence preparation');
+  layoutEvidence.restartReady=true;
+  await sleep(500);
+ }
+ await fs.writeFile(path.join(out,'webview-result.json'),JSON.stringify({entry:target.url,labels,pages:results,brand,updateStatus,updateOutcome,soak,exceptions,journal:journalEvidence,layout:layoutEvidence},null,2));
  console.log('Actual WebView2 application pages rendered:',results.length,'of',expected.length,'exceptions:',exceptions.length);
  if(exceptions.length)throw new Error('WebView2 runtime reported uncaught exceptions');
 } finally { ws.close(); }

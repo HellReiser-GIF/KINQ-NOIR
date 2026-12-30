@@ -9,9 +9,13 @@ import { availableUpdates } from '../releases';
 import type { Tone } from '../model';
 import { Button, Callout, PageHeader, Progress, Status } from '../ui/primitives';
 import { confirm, installService, openReport, useWorkspace } from '../workspace';
+import { isCardVisible } from '../interface-layout';
+import { useInterfaceLayout } from '../ui/InterfaceLayoutSettings';
 
 export function Overview() {
   const ctx = useWorkspace();
+  const { layout } = useInterfaceLayout();
+  const show = (card: Parameters<typeof isCardVisible>[1]) => isCardVisible(layout, card);
   const { state, dispatch, navigate } = ctx;
   const { components, service, telegramRunning, operation } = state;
   const run = activeProbe(state);
@@ -57,7 +61,7 @@ export function Overview() {
 
   return <div className="page overview-page">
     <PageHeader title="Центр управления" description="Твоя сеть. Твои правила. Управляй подключением из одного места.">
-      <Button icon={FileText} onClick={() => openReport(ctx, 'Журнал приложения', state.logs.join('\n') || 'Журнал пока пуст.')}>Журнал</Button>
+      {show('logButton') && <Button data-layout-card="logButton" icon={FileText} onClick={() => openReport(ctx, 'Журнал приложения', state.logs.join('\n') || 'Журнал пока пуст.')}>Журнал</Button>}
     </PageHeader>
     <section className="overview-primary" aria-label="Состояние Zapret">
       <div className="overview-signal" data-tone={tone}><ShieldIcon size={28} strokeWidth={1.5} aria-hidden /></div>
@@ -84,28 +88,31 @@ export function Overview() {
         <Button kind="quiet" icon={ArrowRight} onClick={() => navigate('profiles')}>Стратегии</Button>
       </div>}
     </section>
-    <div className="kinq-smart-links">
+    {show('shortcuts') && <div className="kinq-smart-links" data-layout-card="shortcuts">
       <button onClick={()=>navigate('split')}><span>01</span><strong>Smart Split</strong><small>Раздельный трафик</small></button>
       <button onClick={()=>navigate('memory')}><span>02</span><strong>Память сетей</strong><small>Сохранённые стратегии</small></button>
       <button onClick={()=>navigate('game')}><span>03</span><strong>Game Guard</strong><small>Защита подключения</small></button>
       <button onClick={()=>navigate('health')}><span>04</span><strong>Health & Rollback</strong><small>Контроль и откат</small></button>
-    </div>
-    <div className="kinq-metrics" aria-label="Сведения о подключении">
+    </div>}
+    {show('technicalMetrics') && <div className="kinq-metrics" data-layout-card="technicalMetrics" aria-label="Сведения о подключении">
       <button className="kinq-metric" onClick={() => navigate('profiles')}><Layers3 size={21}/><span>ДОСТУПНЫЕ СТРАТЕГИИ</span><strong>{candidateIds.length}</strong><small>Из установленного пакета</small></button>
       <button className="kinq-metric" onClick={() => navigate('components')}><Cpu size={21}/><span>СЕТЕВОЙ ДВИЖОК</span><strong>{installation?.engine.generation ? 'v'+installation.engine.generation : '—'}</strong><small>{installation?.engine.executable ?? 'Не установлен'}</small></button>
       <button className="kinq-metric" onClick={() => navigate('diagnostics')}><RadioTower size={21}/><span>СЛУЖБА WINDOWS</span><strong>{service ? 'Есть' : 'Нет'}</strong><small>Управление и диагностика</small></button>
-    </div>
+    </div>}
     {run && <div className="overview-progress">
       <div><strong>Проверка профилей</strong><span>{run.done} из {run.ids.length}</span></div>
       <Progress done={run.done} total={run.ids.length} label="Проверка профилей" />
       <Button onClick={send({ operation: 'cancelProbe', payload: {} })}>Отменить</Button>
     </div>}
     {error && <Callout tone="error"><strong>Ошибка запуска {installation?.engine.executable ?? 'Zapret'}</strong><p>Причину можно уточнить по журналу и результатам диагностики.</p>
-      <Button kind="quiet" icon={ArrowRight} onClick={() => navigate('diagnostics')}>Открыть диагностику</Button></Callout>}
-    <div className="overview-grid">
+      <div className="actions"><Button kind="quiet" icon={ArrowRight} onClick={() => navigate('diagnostics')}>Открыть диагностику</Button>
+        <Button kind="quiet" onClick={() => navigate('health')}>Контроль и откат</Button></div></Callout>}
+    <div className="interface-quick-actions actions"><Button icon={ArrowDownToLine} onClick={() => navigate('components')}>Обновление KINQ NOIR</Button>
+      <Button onClick={() => navigate('settings')}>Настроить интерфейс</Button></div>
+    <div className={`overview-grid${show('recentActivity') ? '' : ' overview-grid-single'}`}>
       <section className="overview-services">
-        <div className="section-title"><h2>Службы и компоненты</h2></div>
-        <div className="service-row">
+        <div className="section-title"><h2>{show('services') ? 'Службы и компоненты' : 'Обновления компонентов'}</h2></div>
+        {show('services') && <div data-layout-card="services"><div className="service-row">
           <ServerCog size={18} aria-hidden /><div><strong>Служба Windows</strong>
             <small>{service ? 'Профиль доступен для автозапуска' : 'Запуск Zapret в фоне'}</small></div>
           <Status tone={service ? 'ok' : 'muted'}>{service ? 'Установлена' : 'Не установлена'}</Status>
@@ -121,9 +128,9 @@ export function Overview() {
           <Button kind="quiet" disabled={!!operation} onClick={components.telegram.installed && !telegramRunning
             ? send({ operation: 'toggleTelegram', payload: { action: 'start' } }) : () => navigate('telegram')}>
             {components.telegram.installed && !telegramRunning ? 'Запустить' : 'Открыть'}</Button>
-        </div>
+        </div></div>}
         <div className="service-row">
-          <ArrowDownToLine size={18} aria-hidden /><div><strong>Обновления</strong>
+          <ArrowDownToLine size={18} aria-hidden /><div><strong>Проверка компонентов</strong>
             <small>{updates.length ? updates.map(({ id }) => componentNames[id]).join(', ') : 'Текущий канал · ' + (state.general.channel === 'stable' ? 'стабильный' : 'предварительный')}</small></div>
           {(() => {
             const statuses = [components.zapret.comparisonStatus, components.telegram.comparisonStatus, components.manager.comparisonStatus];
@@ -141,14 +148,14 @@ export function Overview() {
             {updates.length ? 'Открыть' : 'Проверить'}</Button>
         </div>
       </section>
-      <section className="activity-section">
+      {show('recentActivity') && <section className="activity-section" data-layout-card="recentActivity">
         <div className="section-title"><h2>Недавние события</h2><Clock3 size={15} aria-hidden /></div>
         {state.activity.length ? <ol className="activity-list">
           {state.activity.slice(0, 4).map((item, index) => <li key={index}>
             <span className="timeline-dot" data-tone={item.tone} /><span>{item.text}</span><time>{item.time}</time>
           </li>)}
         </ol> : <p className="muted quiet-empty">Здесь появятся первые действия.</p>}
-      </section>
+      </section>}
     </div>
   </div>;
 }

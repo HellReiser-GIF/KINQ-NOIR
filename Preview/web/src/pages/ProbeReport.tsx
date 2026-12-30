@@ -45,7 +45,7 @@ function getStats(run: ProbeRun, profiles: ConfigProfile[]) {
 
 function reportText(run: ProbeRun, profiles: ConfigProfile[], recommendation?: ConfigProfile) {
   return [
-    'ZapretManager · отчёт проверки', modeLabels[run.mode], `Zapret ${run.version}`,
+    'KINQ NOIR · отчёт проверки', modeLabels[run.mode], `Zapret ${run.version}`,
     `Начало: ${timestamp.format(new Date(run.startedAt))}`,
     ...(run.endedAt ? [`Завершение: ${timestamp.format(new Date(run.endedAt))}`] : []),
     `Цели: ${run.targets.join(', ')}`,

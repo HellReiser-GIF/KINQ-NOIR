@@ -71,7 +71,7 @@ public partial class ListEditorWindow : Window
         {
             if (!ValidateTargetFile(EditorTextBox.Text, out var error))
             {
-                Services.DialogService.ShowError(error, "Zapret Manager", this);
+                Services.DialogService.ShowError(error, "KINQ NOIR", this);
                 return;
             }
 
@@ -91,7 +91,7 @@ public partial class ListEditorWindow : Window
             var invalid = lines.FirstOrDefault(line => !IsValidDomain(line));
             if (invalid is not null)
             {
-                Services.DialogService.ShowError($"Некорректный домен: {invalid}", "Zapret Manager", this);
+                Services.DialogService.ShowError($"Некорректный домен: {invalid}", "KINQ NOIR", this);
                 return;
             }
         }
@@ -101,7 +101,7 @@ public partial class ListEditorWindow : Window
             var invalid = lines.FirstOrDefault(line => !IsValidSubnet(line));
             if (invalid is not null)
             {
-                Services.DialogService.ShowError($"Некорректная подсеть или IP: {invalid}", "Zapret Manager", this);
+                Services.DialogService.ShowError($"Некорректная подсеть или IP: {invalid}", "KINQ NOIR", this);
                 return;
             }
         }
@@ -124,7 +124,7 @@ public partial class ListEditorWindow : Window
             _ => "Очистить список полностью? Изменения попадут в реальный файл только после кнопки \"Сохранить\"."
         };
 
-        if (!Services.DialogService.Confirm(clearMessage, "Zapret Manager", this))
+        if (!Services.DialogService.Confirm(clearMessage, "KINQ NOIR", this))
         {
             return;
         }
@@ -139,7 +139,7 @@ public partial class ListEditorWindow : Window
             return;
         }
 
-        if (!Services.DialogService.Confirm("Вернуть targets.txt к значениям по умолчанию?", "Zapret Manager", this))
+        if (!Services.DialogService.Confirm("Вернуть targets.txt к значениям по умолчанию?", "KINQ NOIR", this))
         {
             return;
         }
@@ -184,7 +184,7 @@ public partial class ListEditorWindow : Window
             return;
         }
 
-        if (Services.DialogService.Confirm("Есть несохранённые изменения. Закрыть окно без сохранения?", "Zapret Manager", this))
+        if (Services.DialogService.Confirm("Есть несохранённые изменения. Закрыть окно без сохранения?", "KINQ NOIR", this))
         {
             return;
         }

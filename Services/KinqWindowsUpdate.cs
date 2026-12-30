@@ -13,7 +13,7 @@ namespace ZapretManager.Services;
 internal sealed class KinqWindowsUpdate
 {
     internal const string Repository = "HellReiser-GIF/KINQ-NOIR";
-    internal const string CurrentVersion = "1.3.9";
+    internal const string CurrentVersion = "1.4.0";
     internal const string StableCatalogUrl = "https://raw.githubusercontent.com/HellReiser-GIF/KINQ-NOIR/main/updates/stable-releases.json";
     internal const long MaxArchive = 256L * 1024 * 1024;
     internal const long MaxExpanded = 768L * 1024 * 1024;

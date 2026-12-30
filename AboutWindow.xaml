@@ -121,7 +121,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="ZapretManager"
+                            <TextBlock Text="KINQ NOIR"
                                        Foreground="{DynamicResource TextBrush}"
                                        FontSize="20"
                                        FontWeight="SemiBold"

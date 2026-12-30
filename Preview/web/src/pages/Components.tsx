@@ -230,7 +230,7 @@ function OtherEntry({ ctx, id }: { ctx: Workspace; id: Exclude<ComponentId, 'zap
       preview ? `Будет восстановлена версия ${info.previous}.` : 'Будет восстановлен EXE из резервной копии. Если прокси работает, он перезапустится автоматически.',
       actions.rollback, () => run('rollback'));
     else if (value === 'remove') confirm(ctx,
-      liveManager ? 'Удалить программу ZapretManager?' : `Удалить ${componentNames[id]}?`,
+      liveManager ? 'Удалить программу KINQ NOIR?' : `Удалить ${componentNames[id]}?`,
       liveManager
         ? 'Будут удалены настройки менеджера, автозапуск, временные файлы и сам исполняемый файл ZapretManager.exe. Установленный Zapret и ваши списки останутся на диске, если вы не удаляли их отдельно.'
         : (preview ? 'Компонент будет удалён из демонстрационного состояния.' : 'Процесс TG WS Proxy будет остановлен, а исполняемый файл и автозапуск удалены.'),
@@ -272,11 +272,11 @@ function OtherEntry({ ctx, id }: { ctx: Workspace; id: Exclude<ComponentId, 'zap
       {liveTelegram && <Button disabled={!!state.operation} onClick={() => dispatch({ operation: 'checkUpdates', payload: { id } })}>Проверить</Button>}
     </> : <>
       {hasUpdate && <Button icon={ArrowDownToLine} kind="primary" disabled={!!state.operation}
-        onClick={() => confirm(ctx, `Обновить ZapretManager до ${info.available}?`,
+        onClick={() => confirm(ctx, `Обновить KINQ NOIR до ${info.available}?`,
           'Новая версия будет проверена по SHA-256 и запущена с проверкой готовности. При сбое выполнится автоматический откат. Работающий Zapret и TG WS Proxy не будут остановлены.',
           'Обновить', () => run('update'))}>Обновить</Button>}
       <Button disabled={!!state.operation} onClick={() => dispatch({ operation: 'checkUpdates', payload: { id } })}>Проверить</Button>
-      <Select label="Управление · ZapretManager" value="more" disabled={!!state.operation} options={[
+      <Select label="Управление · KINQ NOIR" value="more" disabled={!!state.operation} options={[
         { value: 'more', label: 'Ещё', disabled: true },
         { value: 'folder', label: 'Открыть папку' },
         { value: 'releases', label: 'Релизы на GitHub' },

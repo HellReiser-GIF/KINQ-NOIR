@@ -86,7 +86,7 @@ public partial class DesktopWindow : Window
     internal DesktopWindow(string? isolatedDirectory, UpdateAckContext? updateAck = null, bool renewKinqStartup = false)
     {
         InitializeComponent();
-        Title = $"KINQ ZAPRET / NOIR {DesktopSession.GetManagerDisplayVersion()}";
+        Title = $"KINQ NOIR {DesktopSession.GetManagerDisplayVersion()}";
         _updateAck = updateAck;
         _browserData = Path.Combine(isolatedDirectory ?? AppDataPaths.GetRoot(), "WebView2");
         _session = new DesktopSession(isolatedDirectory is null ? new AppSettingsService() : new AppSettingsService(isolatedDirectory),
@@ -122,7 +122,7 @@ public partial class DesktopWindow : Window
         _tray = new Forms.NotifyIcon
         {
             Icon = _icon ?? System.Drawing.SystemIcons.Application,
-            Text = "ZapretManager",
+            Text = "KINQ NOIR",
             ContextMenuStrip = trayMenu,
             Visible = true
         };
@@ -134,7 +134,7 @@ public partial class DesktopWindow : Window
                 Dispatcher.Invoke(BringToFront);
             }
         };
-        _session.UpdateAvailable += message => _tray.ShowBalloonTip(5000, "ZapretManager", message, Forms.ToolTipIcon.Info);
+        _session.UpdateAvailable += message => _tray.ShowBalloonTip(5000, "KINQ NOIR", message, Forms.ToolTipIcon.Info);
         _bootUpdateTimer.Tick += async (_, _) =>
         {
             _bootUpdateTimer.Stop();
@@ -480,7 +480,7 @@ public partial class DesktopWindow : Window
         catch (Win32Exception) { Send(web, new { type = "linkError" }); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            if (ReferenceEquals(web, _browser?.CoreWebView2)) ShowBrowserError("Не удалось получить состояние ZapretManager.");
+            if (ReferenceEquals(web, _browser?.CoreWebView2)) ShowBrowserError("Не удалось получить состояние KINQ NOIR.");
         }
     }
 
@@ -756,8 +756,8 @@ public partial class DesktopWindow : Window
             }
             BringToFront();
             var confirm = System.Windows.MessageBox.Show(
-                "Интерфейс не подтвердил завершение сохранения. Закрыть ZapretManager без ожидания?",
-                "ZapretManager",
+                "Интерфейс не подтвердил завершение сохранения. Закрыть KINQ NOIR без ожидания?",
+                "KINQ NOIR",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
             if (confirm == MessageBoxResult.Yes)
@@ -789,7 +789,7 @@ public partial class DesktopWindow : Window
         var state = _session.GetTrayState();
         var busy = _activeOperation is not null;
 
-        menu.Items.Add("Открыть ZapretManager", null, (_, _) => Dispatcher.Invoke(BringToFront));
+        menu.Items.Add("Открыть KINQ NOIR", null, (_, _) => Dispatcher.Invoke(BringToFront));
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         if (state.HasInstallation)
@@ -816,7 +816,7 @@ public partial class DesktopWindow : Window
                 var prompt = state.ServiceInstalled
                     ? $"Удалить службу Windows «zapret» ({serviceProfile})?"
                     : $"Установить и запустить службу Windows «zapret» с профилем «{serviceProfile}»?";
-                if (System.Windows.MessageBox.Show(prompt, "ZapretManager", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                if (System.Windows.MessageBox.Show(prompt, "KINQ NOIR", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 {
                     return;
                 }
@@ -875,7 +875,7 @@ public partial class DesktopWindow : Window
             updateItem.Click += (_, _) => _ = RunTrayActionAsync("Проверка обновлений", async token =>
             {
                 var summary = await _session.CheckUpdatesFromTrayAsync(token);
-                _tray.ShowBalloonTip(5000, "ZapretManager", summary, Forms.ToolTipIcon.Info);
+                _tray.ShowBalloonTip(5000, "KINQ NOIR", summary, Forms.ToolTipIcon.Info);
             });
             menu.Items.Add(updateItem);
         }
@@ -890,7 +890,7 @@ public partial class DesktopWindow : Window
     {
         if (_activeOperation is not null || _closing)
         {
-            _tray.ShowBalloonTip(4000, "ZapretManager", "Дождитесь завершения текущей операции.", Forms.ToolTipIcon.Info);
+            _tray.ShowBalloonTip(4000, "KINQ NOIR", "Дождитесь завершения текущей операции.", Forms.ToolTipIcon.Info);
             return;
         }
 
@@ -907,7 +907,7 @@ public partial class DesktopWindow : Window
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _tray.ShowBalloonTip(5000, "ZapretManager", ex.Message, Forms.ToolTipIcon.Warning);
+            _tray.ShowBalloonTip(5000, "KINQ NOIR", ex.Message, Forms.ToolTipIcon.Warning);
         }
         finally
         {
@@ -924,7 +924,7 @@ public partial class DesktopWindow : Window
     {
         if (HasBlockingNonSaveOperation)
         {
-            System.Windows.MessageBox.Show("Дождитесь окончания операции перед выходом.", "ZapretManager");
+            System.Windows.MessageBox.Show("Дождитесь окончания операции перед выходом.", "KINQ NOIR");
             return;
         }
         _quit = true;
@@ -947,7 +947,7 @@ public partial class DesktopWindow : Window
         if (HasBlockingNonSaveOperation)
         {
             e.Cancel = true;
-            System.Windows.MessageBox.Show("Дождитесь окончания операции перед выходом.", "ZapretManager");
+            System.Windows.MessageBox.Show("Дождитесь окончания операции перед выходом.", "KINQ NOIR");
             return;
         }
         if (_ready && _browser?.CoreWebView2 is not null)

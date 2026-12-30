@@ -5,7 +5,7 @@ import { latestCompatible } from './releases';
 import { launchMessages } from './probe';
 
 export const componentNames: Record<ComponentId, string> = {
-  zapret: 'Zapret', telegram: 'TG WS Proxy', manager: 'ZapretManager',
+  zapret: 'Zapret', telegram: 'TG WS Proxy', manager: 'KINQ NOIR',
 };
 
 export const listNames: Record<ListId, string> = {
