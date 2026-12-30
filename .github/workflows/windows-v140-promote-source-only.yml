@@ -1,0 +1,76 @@
+name: Windows 1.4.0 locked source promotion (source branch only)
+on:
+  push:
+    branches: [qa-stage/windows-1.4.0-source-20261231-05641dd]
+    paths: [.github/workflows/windows-v140-promote-source-only.yml]
+permissions:
+  contents: read
+jobs:
+  exact-source:
+    if: github.repository == 'HellReiser-GIF/KINQ-NOIR' && github.actor == 'HellReiser-GIF'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout authorized transport and immutable history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify transport, construct exact source and publish only new source branch
+        shell: bash
+        env:
+          BASE: ef0f724ce388e1af58ff8fa0b82aed9fe4704554
+          BASE_TREE: a893025b1afe029a010f37b4bae4c963fddcc421
+          CANDIDATE_TREE: 05641dd28ed6732a06b5844bcd1fc3f2fa23916a
+          STAGE: qa-stage/windows-1.4.0-source-20261231-05641dd
+          TARGET: release-source/windows-1.4.0-05641dd
+          TRANSPORT: qa/windows-v140-final-signed-qa.patch.b64
+          WORKFLOW: .github/workflows/windows-v140-promote-source-only.yml
+        run: |
+          set -euo pipefail
+          test "$(date -u +%s)" -ge "$(date -u -d '2026-12-30 19:00:00Z' +%s)"
+          test "$GITHUB_REPOSITORY" = "HellReiser-GIF/KINQ-NOIR"
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = "refs/heads/$STAGE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$BASE^{tree}")" = "$BASE_TREE"
+          test "$(git rev-list --count "$BASE..$GITHUB_SHA")" = 2
+          git merge-base --is-ancestor "$BASE" "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_SHA~2")" = "$BASE"
+          test "$(git show --format= --name-only "$GITHUB_SHA")" = "$WORKFLOW"
+          test "$(git show --format= --name-only "$GITHUB_SHA~1")" = "$TRANSPORT"
+          test "$(git diff --name-status "$BASE" "$GITHUB_SHA")" = "$(printf 'A\t%s\nA\t%s' "$WORKFLOW" "$TRANSPORT")"
+          test "$(git ls-remote --heads origin "refs/heads/main" | cut -f1)" = "$BASE"
+          test "$(git ls-remote --heads origin "refs/heads/$STAGE" | cut -f1)" = "$GITHUB_SHA"
+          test -z "$(git ls-remote --heads origin "refs/heads/$TARGET")"
+          test -z "$(git ls-remote --tags origin "refs/tags/windows-v1.4.0")"
+          tmp="$(mktemp -d)"
+          git show "$GITHUB_SHA:$TRANSPORT" > "$tmp/patch.b64"
+          printf '%s  %s\n' 8b10e800768a95a6b708e2989cd3e9d20208cdd27cf18ebbe5ecba330badd7e7 "$tmp/patch.b64" | sha256sum -c
+          base64 --decode "$tmp/patch.b64" > "$tmp/source.patch"
+          printf '%s  %s\n' a39d4ed62f49c94dad2d0968b453d7fe2de7ad1163748998ee3efec90b177053 "$tmp/source.patch" | sha256sum -c
+          git config core.autocrlf false
+          git checkout --detach "$BASE"
+          test -z "$(git status --porcelain)"
+          git apply --index "$tmp/source.patch"
+          git diff --cached --check
+          test "$(git write-tree)" = "$CANDIDATE_TREE"
+          test "$(git diff --cached --name-only | wc -l)" = 43
+          printf '%s  %s\n' 23bbab88e179756ccc25b08fa807e829a5b2ab2a3779f75fe1c67f419c820133 qa/fixtures/strategy-catalog-seq6.json | sha256sum -c
+          printf '%s  %s\n' e0a20fb42257bf6583f46c3a7479199b5ec5c3d4373784a1c291125ff27eb22e updates/strategy-catalog.json | sha256sum -c
+          printf '%s  %s\n' c474b8f34e408d6bb3de4c2834f55dc35ac154dfbfb4f6cf51270c32d760d12c updates/stable-releases.json | sha256sum -c
+          test ! -e "$WORKFLOW"
+          test ! -e "$TRANSPORT"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Prepare exact tested KINQ NOIR Windows 1.4.0 source'
+          commit="$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          test "$(git rev-parse HEAD^)" = "$BASE"
+          test "$(git ls-remote --heads origin "refs/heads/main" | cut -f1)" = "$BASE"
+          test "$(git ls-remote --heads origin "refs/heads/$STAGE" | cut -f1)" = "$GITHUB_SHA"
+          test -z "$(git ls-remote --heads origin "refs/heads/$TARGET")"
+          test -z "$(git ls-remote --tags origin "refs/tags/windows-v1.4.0")"
+          git push origin "$commit:refs/heads/$TARGET"
+          test "$(git ls-remote --heads origin "refs/heads/$TARGET" | cut -f1)" = "$commit"
+          printf 'Source branch %s commit %s parent %s exact tree %s\n' "$TARGET" "$commit" "$BASE" "$CANDIDATE_TREE"
+          printf 'No main, tag, release, catalog, signing or QA change made.\n'
