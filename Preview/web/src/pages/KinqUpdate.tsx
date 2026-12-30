@@ -10,7 +10,7 @@ type UpdateResult = {
 
 export function KinqUpdate() {
   const ctx = useWorkspace();
-  const version = ctx.state.components.manager.installed || '1.3.8';
+  const version = ctx.state.components.manager.installed || '—';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,14 +85,11 @@ export function KinqUpdate() {
       {!busy && removed && <p className="muted">Загруженное обновление удалено. Установленная версия не изменилась.</p>}
       {checkedAt && <p className="muted">Последняя проверка в этом окне: {checkedAt.toLocaleString('ru-RU')}</p>}
     </div>
-    {!ctx.preview && version === '1.3.8' && <details className="kinq-candidate-changelog">
-      <summary>Изменения версии 1.3.8</summary>
-      <ul><li>История полных ручных проверок с количеством ответов, пропусков и измеренным временем.</li>
-        <li>Более понятные состояния диагностики, таблица и визуальные полосы наблюдений.</li>
-        <li>Уточнение состояния обновления, времени проверки и проверенной суммы загруженного архива.</li>
-        <li>Расширенные проверки YouTube и Discord, раздельные счётчики результатов и ответов.</li>
-        <li>Фильтры измерений и быстрый поиск по разделам приложения.</li>
-        <li>Локальный журнал результатов обновлений и ручной диагностики.</li></ul>
+    {!ctx.preview && version === '1.3.9' && <details className="kinq-candidate-changelog">
+      <summary>Изменения версии 1.3.9</summary>
+      <ul><li>В журнале действий фильтры по обновлениям и диагностике: количество записей видно сразу.</li>
+        <li>Выбор категории сохраняет исходные записи и не запускает проверку сети.</li>
+        <li>Очистка всего журнала по-прежнему требует подтверждения.</li></ul>
       <p className="muted">Ответы проверенных узлов не гарантируют работу воспроизведения видео или голосового чата.</p>
     </details>}
     <ActionHistoryButton disabled={busy} />

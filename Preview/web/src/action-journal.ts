@@ -12,8 +12,17 @@ const labels: Readonly<Record<string, string>> = Object.freeze({
   DIAGNOSTIC_FAILED: 'Диагностика не завершена',
   DIAGNOSTIC_CANCELLED: 'Диагностика отменена',
 });
-export function actionHistoryLabels(value: unknown): string[] | null {
+export type ActionHistoryCategory = 'all' | 'updates' | 'diagnostics';
+export type ActionHistoryRow = { label: string; category: Exclude<ActionHistoryCategory, 'all'> };
+const diagnosticCodes = new Set(['DIAGNOSTIC_COMPLETED', 'DIAGNOSTIC_FAILED', 'DIAGNOSTIC_CANCELLED']);
+export function actionHistoryRows(value: unknown): ActionHistoryRow[] | null {
   if (!Array.isArray(value) || value.length > 24) return null;
   if (!value.every(x => typeof x === 'string' && Object.hasOwn(labels, x))) return null;
-  return value.map(x => labels[x]);
+  return value.map(x => ({ label: labels[x], category: diagnosticCodes.has(x) ? 'diagnostics' : 'updates' }));
+}
+export function filterActionHistory(rows: readonly ActionHistoryRow[], category: ActionHistoryCategory): ActionHistoryRow[] {
+  return rows.filter(row => category === 'all' || row.category === category);
+}
+export function actionHistoryLabels(value: unknown): string[] | null {
+  return actionHistoryRows(value)?.map(row => row.label) ?? null;
 }
