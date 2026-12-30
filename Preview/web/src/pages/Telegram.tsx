@@ -290,7 +290,7 @@ export function Telegram() {
           onChange={value => updateTextField('datacenters', value)}
           onBlur={() => blurTextField('datacenters')} />
       </Setting>
-      <Setting label="Автозапуск прокси" hint="Запускать TG WS Proxy вместе с ZapretManager.">
+      <Setting label="Автозапуск прокси" hint="Запускать TG WS Proxy вместе с KINQ NOIR.">
         <Switch label="Автозапуск прокси" checked={draft.autostart} onChange={value => commitImmediate({ ...draft, autostart: value })} />
       </Setting>
       <Setting label="Подключить Telegram" hint={ctx.preview ? 'Демонстрационная ссылка подключения.' : undefined}>

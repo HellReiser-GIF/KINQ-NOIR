@@ -24,6 +24,10 @@ try:
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(f'http://127.0.0.1:{server.server_port}/') else route.abort())
             page.goto(f'http://127.0.0.1:{server.server_port}/')
+            # Keep all existing active-sidebar assertions in the explicitly expanded mode.
+            page.locator('nav').get_by_role('button',name='Настройки',exact=True).click()
+            page.get_by_role('button',name='Расширенный',exact=True).click()
+            page.locator('nav').get_by_role('button',name='Обзор',exact=True).click()
             button = page.get_by_role('button',name='Найти раздел',exact=True)
             expect(button).to_be_visible()
             button.focus()

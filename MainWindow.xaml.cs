@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         _notifyIcon = new Forms.NotifyIcon
         {
             Icon = LoadTrayIcon(),
-            Text = "Zapret Manager",
+            Text = "KINQ NOIR",
             Visible = true
         };
         _notifyIcon.MouseUp += NotifyIcon_MouseUp;
@@ -577,7 +577,7 @@ public partial class MainWindow : Window
 
         _lastTrayBalloonText = viewModel.InlineNotificationText;
         _lastTrayBalloonShownUtc = DateTime.UtcNow;
-        _notifyIcon.BalloonTipTitle = "Zapret Manager";
+        _notifyIcon.BalloonTipTitle = "KINQ NOIR";
         _notifyIcon.BalloonTipText = viewModel.InlineNotificationText;
         _notifyIcon.BalloonTipIcon = viewModel.IsInlineNotificationError ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info;
         _notifyIcon.ShowBalloonTip(3500);

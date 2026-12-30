@@ -22,29 +22,29 @@ public static class DialogService
         Tertiary
     }
 
-    public static void ShowInfo(string message, string title = "Zapret Manager", Window? owner = null)
+    public static void ShowInfo(string message, string title = "KINQ NOIR", Window? owner = null)
     {
         ShowDialog(title, message, isError: false, owner, DialogButtons.Ok);
     }
 
-    public static void ShowError(string message, string title = "Zapret Manager", Window? owner = null)
+    public static void ShowError(string message, string title = "KINQ NOIR", Window? owner = null)
     {
         ShowDialog(title, NormalizeErrorMessage(message), isError: true, owner, DialogButtons.Ok);
     }
 
-    public static void ShowError(Exception exception, string title = "Zapret Manager", Window? owner = null)
+    public static void ShowError(Exception exception, string title = "KINQ NOIR", Window? owner = null)
     {
         ShowDialog(title, GetDisplayMessage(exception), isError: true, owner, DialogButtons.Ok);
     }
 
-    public static bool Confirm(string message, string title = "Zapret Manager", Window? owner = null)
+    public static bool Confirm(string message, string title = "KINQ NOIR", Window? owner = null)
     {
         return ShowDialog(title, message, isError: false, owner, DialogButtons.YesNo) == true;
     }
 
     public static ConfirmResult ConfirmWithRemember(
         string message,
-        string title = "Zapret Manager",
+        string title = "KINQ NOIR",
         Window? owner = null,
         string rememberText = "Больше не спрашивать")
     {
@@ -55,7 +55,7 @@ public static class DialogService
 
     public static bool ConfirmCustom(
         string message,
-        string title = "Zapret Manager",
+        string title = "KINQ NOIR",
         Window? owner = null,
         string primaryButtonText = "Да",
         string secondaryButtonText = "Нет")
@@ -75,7 +75,7 @@ public static class DialogService
 
     public static DialogChoice ChooseCustom(
         string message,
-        string title = "Zapret Manager",
+        string title = "KINQ NOIR",
         Window? owner = null,
         string primaryButtonText = "Да",
         string secondaryButtonText = "Нет",
@@ -97,7 +97,7 @@ public static class DialogService
 
     public static DialogChoice ChooseErrorCustom(
         string message,
-        string title = "Zapret Manager",
+        string title = "KINQ NOIR",
         Window? owner = null,
         string primaryButtonText = "Исправить",
         string secondaryButtonText = "Закрыть")
@@ -118,7 +118,7 @@ public static class DialogService
 
     public static DeleteZapretChoice ChooseDeleteZapretMode(
         string rootPath,
-        string title = "Zapret Manager",
+        string title = "KINQ NOIR",
         Window? owner = null)
     {
         var windowOwner = owner ?? System.Windows.Application.Current?.MainWindow;

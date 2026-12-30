@@ -1,5 +1,5 @@
 import {
-  Activity, Box, CircleHelp, FlaskConical, Gauge, Globe2, ListFilter, Send, Settings2, Zap, Split, Network as NetworkIcon, Gamepad2, HeartPulse, Search,
+  Activity, Box, CircleHelp, FlaskConical, Gauge, Globe2, ListFilter, Send, Settings2, Zap, Split, Network as NetworkIcon, Gamepad2, HeartPulse, Search, Ellipsis,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FlushController } from './autosave-core';
@@ -26,6 +26,8 @@ import { KinqSplit } from './pages/KinqSplit';
 import { KinqMemory } from './pages/KinqMemory';
 import { KinqGame } from './pages/KinqGame';
 import { KinqHealth } from './pages/KinqHealth';
+import { defaultLayout, isPageVisible, persistLayout, readLayout, sanitizeLayout, type InterfaceLayout } from './interface-layout';
+import { InterfaceLayoutContext } from './ui/InterfaceLayoutSettings';
 
 const navigation = [
   { id: 'overview', label: 'Обзор', keywords: 'главная состояние старт статус', icon: Gauge, screen: Overview },
@@ -52,6 +54,19 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
   const state = useSyncExternalStore(adapter.subscribe, adapter.getSnapshot);
   const preview = Boolean(adapter.loadScenario);
   const [page, setPage] = useState<Page>(initialPage);
+  const [appearance, setAppearance] = useState(() => {
+    try { return readLayout(window.localStorage); }
+    catch { return { layout: defaultLayout(), available: false }; }
+  });
+  const layout = appearance.layout;
+  const lastFocusedNav = useRef<string | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  function changeLayout(next: InterfaceLayout) {
+    next = sanitizeLayout(next);
+    let available = false;
+    try { available = persistLayout(window.localStorage, next); } catch { /* session-only */ }
+    setAppearance({ layout: next, available });
+  }
   const [sheet, setSheet] = useState<DialogSpec | null>(null);
   const [reset, setReset] = useState(0);
   const [notice, setNotice] = useState<{ text: string; tone: Tone } | null>(null);
@@ -67,6 +82,15 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
   const theme = state.general.theme === 'system' ? systemLight ? 'light' : 'dark' : state.general.theme;
   const activeIssue = state.zapret === 'error';
   const hasUpdates = availableUpdates(state).length > 0;
+  const needsDiagnostics = activeIssue || state.diagnostic.busy || state.diagnostic.status === 'error' || state.diagnostic.checks.some(check => check.tone === 'error');
+  const visible = (id: Page) => isPageVisible(layout, id, needsDiagnostics);
+
+  useLayoutEffect(() => {
+    if (lastFocusedNav.current && !document.querySelector(`[data-layout-nav="${lastFocusedNav.current}"]`) &&
+        (document.activeElement === document.body || !document.activeElement?.isConnected)) {
+      moreRef.current?.focus({ preventScroll: true });
+    }
+  }, [layout, needsDiagnostics]);
   const run = activeProbe(state);
   const buildKey = page === 'profiles' ? state.components.zapret.installation?.identity : '';
 
@@ -274,11 +298,11 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
     })();
   }
 
-  function openNavigationSearch() {
+  function openNavigationSearch(more = false) {
     if (sheet || document.querySelector('dialog[open]')) return;
     setSheet({
-      title: 'Быстрый переход',
-      description: 'Поиск по названиям и функциям разделов. Enter открывает единственный результат.',
+      title: more ? 'Все разделы' : 'Быстрый переход',
+      description: more ? 'Здесь доступны все разделы, даже скрытые в настройках интерфейса.' : 'Поиск по названиям и функциям разделов. Enter открывает единственный результат.',
       body: close => <NavigationSearch entries={navigation} current={page}
         onChoose={next => { close(); switchPage(next); }} />,
     });
@@ -305,31 +329,39 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
   };
 
   function nav(items: typeof navigation[number][]) {
-    return items.map(({ id, label, icon: Icon }) => {
+    return items.filter(item => visible(item.id)).map(({ id, label, icon: Icon }) => {
       const showUpdateDot = id === 'components' && hasUpdates;
       const ariaLabel = showUpdateDot ? `${label} — доступны обновления` : label;
-      return <button key={id} type="button" className="nav-item"
+      return <button key={id} type="button" className="nav-item" data-layout-nav={id}
+        onFocus={() => { lastFocusedNav.current = id; }}
         aria-current={page === id ? 'page' : undefined} aria-label={ariaLabel}
-        title={showUpdateDot ? 'Доступны обновления компонентов' : undefined}
+        title={showUpdateDot ? 'Доступны обновления компонентов' : id === 'diagnostics' && needsDiagnostics ? 'Диагностика требует внимания' : undefined}
+        aria-description={id === 'diagnostics' && needsDiagnostics ? 'Диагностика требует внимания' : undefined}
         onClick={() => switchPage(id)}>
         <Icon size={16} aria-hidden /><span className="nav-name" aria-hidden>{label}</span>
-        {id === 'diagnostics' && activeIssue && <i className="nav-alert" aria-hidden />}
+        {id === 'diagnostics' && needsDiagnostics && <i className="nav-alert" aria-hidden />}
         {showUpdateDot && <i className="nav-alert nav-update-dot" aria-hidden />}
       </button>;
     });
   }
 
   return <WorkspaceContext.Provider value={workspace}>
-    <div className="app-shell">
+    <InterfaceLayoutContext.Provider value={{ ...appearance, change: changeLayout }}>
+    <div className="app-shell" data-layout-mode={layout.mode}>
       <aside className="sidebar">
         <div className="kinq-brand"><div className="kinq-mark"><Zap size={25} fill="currentColor" /></div>
-          <div className="kinq-wordmark"><strong>KINQ<span>.</span></strong><small>ZAPRET / NOIR</small></div>
+          <div className="kinq-wordmark"><strong>KINQ<span>.</span></strong><small>NOIR</small></div>
         </div>
         <div className="kinq-private"><span className="kinq-private-dot"/> PUBLIC EDITION</div>
         <nav aria-label="Основная навигация">
           <div className="nav-group"><div className="nav-label">Управление</div>{nav(navigation.slice(0, 2))}</div>
-          <div className="nav-group"><div className="nav-label">KINQ SMART</div>{nav(navigation.slice(2, 6))}</div>
-          <div className="nav-group"><div className="nav-label">Система</div>{nav(navigation.slice(6))}</div>
+          {navigation.slice(2, 6).some(item => visible(item.id)) && <div className="nav-group"><div className="nav-label">KINQ SMART</div>{nav(navigation.slice(2, 6))}</div>}
+          <div className="nav-group"><div className="nav-label">Система</div>{nav(navigation.slice(6))}
+            <button type="button" ref={moreRef} data-layout-nav="more" className="nav-item" aria-label="Ещё"
+              aria-current={!visible(page) ? 'page' : undefined} aria-haspopup="dialog"
+              onFocus={() => { lastFocusedNav.current = 'more'; }} onClick={() => openNavigationSearch(true)}>
+              <Ellipsis size={16} aria-hidden /><span className="nav-name" aria-hidden>Ещё</span>
+            </button></div>
         </nav>
         <div className="sidebar-footer">
           {preview && <><div className="preview-label"><FlaskConical size={14} aria-hidden /><span>Демо-сценарий</span></div>
@@ -340,7 +372,7 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
         </div>
       </aside>
       <div className="workspace">
-        <div className="kinq-topbar"><div><span>NETWORK CONTROL</span><i/> <strong>{active.label}</strong></div><div className="kinq-topbar-actions"><IconButton label="Найти раздел" icon={Search} onClick={openNavigationSearch} kind="quiet" /><div className="kinq-local"><i/> ЛОКАЛЬНОЕ УПРАВЛЕНИЕ</div></div></div>
+        <div className="kinq-topbar"><div><span>NETWORK CONTROL</span><i/> <strong>{active.label}</strong></div><div className="kinq-topbar-actions"><IconButton label="Найти раздел" icon={Search} onClick={() => openNavigationSearch()} kind="quiet" /><div className="kinq-local"><i/> ЛОКАЛЬНОЕ УПРАВЛЕНИЕ</div></div></div>
         <main key={`${page}/${reset}/${buildKey ?? ''}`} className={page === 'profiles' ? 'main table-main' : 'main scroll-main'}>
           {page === 'profiles' ? <Screen /> : <ScrollArea label={active.label} className="page-scroll"><Screen /></ScrollArea>}
         </main>
@@ -348,13 +380,14 @@ export function App({ adapter, initialPage = 'overview' }: { adapter: WorkspaceA
           <Status tone={activeIssue ? 'error' : state.zapret === 'stopped' ? 'muted' : 'ok'}>
             {activeIssue ? 'Ошибка запуска' : state.zapret === 'stopped' ? 'Zapret остановлен' : 'Zapret работает'}
           </Status>
-          <span className="status-message" role="status" data-tone={notice?.tone}>
+          <span className="status-message" role="status" data-tone={notice?.tone ?? (state.diagnostic.status === 'error' ? 'error' : undefined)}>
             {notice?.text ?? (run ? `Проверка · ${run.done} из ${run.ids.length}`
-              : state.operation ?? (preview ? 'Демонстрационные данные' : ''))}
+              : state.operation ?? (state.diagnostic.status === 'error' ? 'Ошибка диагностики' : preview ? 'Демонстрационные данные' : ''))}
           </span>
         </footer>
       </div>
     </div>
     {sheet && <Dialog spec={sheet} onClose={() => setSheet(null)} />}
+    </InterfaceLayoutContext.Provider>
   </WorkspaceContext.Provider>;
 }

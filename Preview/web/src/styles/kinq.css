@@ -123,3 +123,14 @@ h1 {font-size:34px;font-weight:750;letter-spacing:-.055em}
 .navigation-search-results .button[aria-current="page"] {border-color:var(--primary)}
 .kinq-topbar-actions .tooltip {bottom:auto;top:calc(100% + 5px)}
 .kinq-topbar-actions .kinq-local {display:flex;align-items:center;gap:6px}
+
+/* Display-only interface customization. No network or operational settings are changed. */
+.overview-grid.overview-grid-single {grid-template-columns:minmax(0,1fr)}
+.interface-quick-actions {margin-top:16px;flex-wrap:wrap}
+.interface-layout-options {display:grid;gap:12px;min-width:0}
+.interface-mode-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.interface-layout-options .segmented {width:fit-content;max-width:100%;flex-wrap:wrap}
+.interface-toggle-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));column-gap:16px;min-width:0}
+.interface-layout-options h3 {margin-top:6px;color:var(--text);font-size:13px;font-weight:650}
+.interface-layout-options .setting {border-top:1px solid var(--line-soft);min-width:0;grid-template-columns:minmax(0,1fr) auto}
+.interface-layout-options .setting-text {overflow-wrap:anywhere;min-width:0}

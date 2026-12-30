@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="KINQ ZAPRET / NOIR" Width="1232" Height="820" MinWidth="610" MinHeight="480"
+        Title="KINQ NOIR" Width="1232" Height="820" MinWidth="610" MinHeight="480"
         WindowStartupLocation="CenterScreen" Background="#090A12" Icon="/Assets/zapret-manager.ico"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <shell:WindowChrome.WindowChrome>

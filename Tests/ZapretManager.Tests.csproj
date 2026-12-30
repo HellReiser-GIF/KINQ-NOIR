@@ -15,5 +15,6 @@
     <None Include="..\qa\fixtures\strategy-catalog-seq3.json" Link="strategy-catalog.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\qa\fixtures\strategy-catalog-seq4.json" Link="strategy-catalog-seq4.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\qa\fixtures\strategy-catalog-seq5.json" Link="strategy-catalog-seq5.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\qa\fixtures\strategy-catalog-seq6.json" Link="strategy-catalog-seq6.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

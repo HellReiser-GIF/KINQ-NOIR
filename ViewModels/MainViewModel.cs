@@ -60,7 +60,7 @@ public sealed partial class MainViewModel : ObservableObject
     private GameModeOption? _selectedIpSetMode;
     private CancellationTokenSource? _probeCancellation;
     private string _installationPath = "Папка zapret ещё не выбрана";
-    private string _windowTitle = "ZapretManager";
+    private string _windowTitle = "KINQ NOIR";
     private string _versionText = "Версия: неизвестно";
     private string _runtimeStatus = "Проверяем состояние winws.exe...";
     private string _serviceStatus = "Проверяем состояние службы...";
@@ -1123,7 +1123,7 @@ public sealed partial class MainViewModel : ObservableObject
                         ? "Действие: не удалось включить автозапуск с Windows"
                         : "Действие: не удалось выключить автозапуск с Windows";
                     var displayMessage = _startupRegistrationService.BuildSetEnabledErrorMessage(ex, value);
-                    DialogService.ShowError(displayMessage, "Zapret Manager");
+                    DialogService.ShowError(displayMessage, "KINQ NOIR");
                 }
             }
         }
@@ -2301,7 +2301,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!TryBuildTgWsProxyConfigFromInputs(out var config, out var errorMessage))
         {
-            DialogService.ShowError(errorMessage, "Zapret Manager");
+            DialogService.ShowError(errorMessage, "KINQ NOIR");
             return;
         }
 
@@ -2365,7 +2365,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!TryBuildTgWsProxyConfigFromInputs(out var config, out var errorMessage))
         {
-            DialogService.ShowError(errorMessage, "Zapret Manager");
+            DialogService.ShowError(errorMessage, "KINQ NOIR");
             return;
         }
 
@@ -2390,7 +2390,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2406,7 +2406,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (showNoUpdatesMessage)
             {
-                DialogService.ShowInfo("Новых обновлений TG WS Proxy не найдено.", "Zapret Manager");
+                DialogService.ShowInfo("Новых обновлений TG WS Proxy не найдено.", "KINQ NOIR");
             }
 
             return;
@@ -2470,7 +2470,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var shouldInstall = DialogService.ConfirmCustom(
             $"Найдена новая версия TG WS Proxy: {latestVersion}.{Environment.NewLine}Текущая: {currentVersion}",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Обновить",
             secondaryButtonText: "Позже");
 
@@ -2555,7 +2555,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!TryBuildTgWsProxyConfigFromInputs(out var config, out var errorMessage))
         {
-            DialogService.ShowError(errorMessage, "Zapret Manager");
+            DialogService.ShowError(errorMessage, "KINQ NOIR");
             return;
         }
 
@@ -2567,7 +2567,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2575,7 +2575,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!TryBuildTgWsProxyConfigFromInputs(out var config, out var errorMessage))
         {
-            DialogService.ShowError(errorMessage, "Zapret Manager");
+            DialogService.ShowError(errorMessage, "KINQ NOIR");
             return;
         }
 
@@ -2586,7 +2586,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2594,7 +2594,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!IsTgWsProxyInstalled)
         {
-            DialogService.ShowInfo("TG WS Proxy.exe пока не найден. Нажмите кнопку установки, чтобы скачать его в управляемую папку.", "Zapret Manager");
+            DialogService.ShowInfo("TG WS Proxy.exe пока не найден. Нажмите кнопку установки, чтобы скачать его в управляемую папку.", "KINQ NOIR");
             return;
         }
 
@@ -2618,7 +2618,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2628,7 +2628,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (!_tgWsProxyService.Stop(_resolvedTgWsProxyExecutablePath, TimeSpan.FromSeconds(6)))
             {
-                DialogService.ShowInfo("TG WS Proxy сейчас не запущен.", "Zapret Manager");
+                DialogService.ShowInfo("TG WS Proxy сейчас не запущен.", "KINQ NOIR");
                 return;
             }
 
@@ -2638,7 +2638,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2647,7 +2647,7 @@ public sealed partial class MainViewModel : ObservableObject
         var logPath = _tgWsProxyService.LogPath;
         if (!File.Exists(logPath))
         {
-            DialogService.ShowInfo("Лог TG WS Proxy пока не создан.", "Zapret Manager");
+            DialogService.ShowInfo("Лог TG WS Proxy пока не создан.", "KINQ NOIR");
             return;
         }
 
@@ -2658,7 +2658,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2679,7 +2679,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2706,13 +2706,13 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!hasAnythingToDelete)
         {
-            DialogService.ShowInfo("TG WS Proxy уже удалён или ещё не был установлен.", "Zapret Manager");
+            DialogService.ShowInfo("TG WS Proxy уже удалён или ещё не был установлен.", "KINQ NOIR");
             return;
         }
 
         var confirmed = DialogService.ConfirmCustom(
             "Будут остановлены TG WS Proxy, удалены exe, настройки, лог и автозапуск.\n\nПродолжить?",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Удалить",
             secondaryButtonText: "Отмена");
         if (!confirmed)
@@ -2802,7 +2802,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2815,7 +2815,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -2823,7 +2823,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!IsTgWsProxyInstalled)
         {
-            DialogService.ShowInfo("Сначала установите TG WS Proxy, затем можно проверить CF-прокси.", "Zapret Manager");
+            DialogService.ShowInfo("Сначала установите TG WS Proxy, затем можно проверить CF-прокси.", "KINQ NOIR");
             return;
         }
 
@@ -2893,7 +2893,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             LastActionText = $"Действие: тест CF-прокси завершился ошибкой - {DialogService.GetShortDisplayMessage(ex)}";
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
         finally
         {
@@ -3284,7 +3284,7 @@ public sealed partial class MainViewModel : ObservableObject
         await SelectInstallationAsync(installation, $"Действие: zapret установлен в {installResult.ActiveRootPath}");
         DialogService.ShowInfo(
             $"Свежая сборка zapret установлена в:{Environment.NewLine}{installResult.ActiveRootPath}",
-            "Zapret Manager");
+            "KINQ NOIR");
     }
 
     private async Task HandleZapretInstallOrUpdateAsync()
@@ -3714,7 +3714,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!foundAnyUpdate && failedComponents.Count == 0)
         {
-            DialogService.ShowInfo("Новых обновлений не найдено.", "Zapret Manager");
+            DialogService.ShowInfo("Новых обновлений не найдено.", "KINQ NOIR");
         }
     }
 
@@ -3759,7 +3759,7 @@ public sealed partial class MainViewModel : ObservableObject
             _pendingStartupManagerUpdateInfo = null;
             if (showNoUpdatesMessage)
             {
-                DialogService.ShowInfo("Новых обновлений программы не найдено.", "Zapret Manager");
+                DialogService.ShowInfo("Новых обновлений программы не найдено.", "KINQ NOIR");
             }
             LastActionText = $"Действие: обновлений программы нет, версия {_managerVersion} актуальна";
             return;
@@ -3800,7 +3800,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var shouldInstall = DialogService.ConfirmCustom(
             $"Найдена новая версия программы: {updateInfo.LatestVersion}.{Environment.NewLine}Текущая: {_managerVersion}",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Обновить",
             secondaryButtonText: "Закрыть");
         _managerUpdatePromptShownThisSession = true;
@@ -3862,7 +3862,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var displayMessage = DialogService.GetDisplayMessage(ex);
             LastActionText = $"Действие: ошибка - {displayMessage}";
-            DialogService.ShowError(displayMessage, "Zapret Manager");
+            DialogService.ShowError(displayMessage, "KINQ NOIR");
             return;
         }
 
@@ -3883,7 +3883,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var confirmed = DialogService.ConfirmCustom(
             "Будут удалены ZapretManager, zapret, TG WS Proxy, служба, автозапуск, настройки и логи.\n\nПродолжить?",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Удалить",
             secondaryButtonText: "Отмена");
         if (!confirmed)
@@ -4006,7 +4006,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -4137,7 +4137,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             LastActionText = "Действие: не удалось открыть настройки DNS";
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -4198,7 +4198,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             LastActionText = "Действие: не удалось применить DNS";
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -4667,7 +4667,7 @@ public sealed partial class MainViewModel : ObservableObject
             var shortError = _dnsService.BuildApplyProfileShortError(ex.Message, useDnsOverHttps);
             var displayMessage = _dnsService.BuildApplyProfileErrorMessage(ex.Message, profileLabel, useDnsOverHttps);
             LastActionText = $"Действие: DNS не изменён - {shortError}";
-            DialogService.ShowError(displayMessage, "Zapret Manager");
+            DialogService.ShowError(displayMessage, "KINQ NOIR");
             return false;
         }
     }
@@ -4719,7 +4719,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var shouldApplyHosts = DialogService.ConfirmCustom(
                 "Менеджер удалит старые записи zapret для тех же доменов и запишет актуальный блок hosts из репозитория. Остальные строки в системном hosts останутся как есть.\n\nПродолжить?",
-                "Zapret Manager",
+                "KINQ NOIR",
                 primaryButtonText: "Обновить hosts",
                 secondaryButtonText: "Отмена");
             if (!shouldApplyHosts)
@@ -4778,7 +4778,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var displayMessage = DialogService.GetDisplayMessage(ex);
             LastActionText = $"Действие: исправления не применены - {DialogService.GetShortDisplayMessage(displayMessage)}";
-            DialogService.ShowError(displayMessage, "Zapret Manager");
+            DialogService.ShowError(displayMessage, "KINQ NOIR");
         }
         finally
         {
@@ -4841,7 +4841,7 @@ public sealed partial class MainViewModel : ObservableObject
                 : $"Скрыть выбранные конфиги ({profilesToHide.Count} шт.)? Они исчезнут из основного списка и не будут участвовать в проверке.";
             var confirmation = DialogService.ConfirmWithRemember(
                 confirmationMessage,
-                "Zapret Manager",
+                "KINQ NOIR",
                 rememberText: "Больше не спрашивать");
             if (!confirmation.Accepted)
             {
@@ -5406,7 +5406,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             failedWithException = true;
             LastActionText = "Действие: ошибка проверки конфигов";
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
         finally
         {
@@ -5605,7 +5605,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!TryBuildTgWsProxyConfigFromInputs(out var config, out var errorMessage))
         {
-            DialogService.ShowError(errorMessage, "Zapret Manager");
+            DialogService.ShowError(errorMessage, "KINQ NOIR");
             return;
         }
 
@@ -5700,7 +5700,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
         }
     }
 
@@ -5905,7 +5905,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             LastActionText = "Действие: проверка недоступна после переноса программы";
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
             return;
         }
 
@@ -5926,7 +5926,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             LastActionText = "Действие: проверка недоступна после переноса программы";
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
             return;
         }
 
@@ -6294,7 +6294,7 @@ public sealed partial class MainViewModel : ObservableObject
             _pendingStartupZapretUpdateInfo = null;
             if (showNoUpdatesMessage)
             {
-                DialogService.ShowInfo("Новых обновлений не найдено.", "Zapret Manager");
+                DialogService.ShowInfo("Новых обновлений не найдено.", "KINQ NOIR");
             }
 
             return;
@@ -6320,7 +6320,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!updateInfo.IsUpdateAvailable && showNoUpdatesMessage)
         {
-            DialogService.ShowInfo("Новых обновлений не найдено.", "Zapret Manager");
+            DialogService.ShowInfo("Новых обновлений не найдено.", "KINQ NOIR");
         }
 
         return updateInfo.IsUpdateAvailable;
@@ -6382,7 +6382,7 @@ public sealed partial class MainViewModel : ObservableObject
         var currentVersion = _installation.Version;
         var shouldUpdate = DialogService.ConfirmCustom(
             $"Найдена новая версия: {_updateLatestVersion}.{Environment.NewLine}Текущая: {currentVersion}",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Обновить",
             secondaryButtonText: "Закрыть");
 
@@ -6468,7 +6468,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var shouldRunAutomaticMode = DialogService.ConfirmCustom(
             $"Новая версия установлена в:{Environment.NewLine}{updateResult.ActiveRootPath}{Environment.NewLine}{Environment.NewLine}{previousVersionNote}{Environment.NewLine}{Environment.NewLine}Пользовательские списки, изменённые targets и активные фейки сохранены.{Environment.NewLine}{Environment.NewLine}Запустить автоматический режим сейчас?",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Авто режим",
             secondaryButtonText: "Позже");
 
@@ -6518,7 +6518,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var shouldRestore = DialogService.ConfirmCustom(
             $"Текущая версия: {currentInstallation.Version}{Environment.NewLine}Сохранённая предыдущая версия: {previousVersion}{Environment.NewLine}{Environment.NewLine}Откатить сборку сейчас?",
-            "Zapret Manager",
+            "KINQ NOIR",
             primaryButtonText: "Откатить",
             secondaryButtonText: "Отмена");
 
@@ -6868,7 +6868,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     var choice = DialogService.ChooseErrorCustom(
                         displayMessage,
-                        "Zapret Manager",
+                        "KINQ NOIR",
                         primaryButtonText: "Применить исправления",
                         secondaryButtonText: "Закрыть");
 
@@ -6879,7 +6879,7 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 else
                 {
-                    DialogService.ShowError(displayMessage, "Zapret Manager");
+                    DialogService.ShowError(displayMessage, "KINQ NOIR");
                 }
             }
         }

@@ -55,7 +55,7 @@ public partial class App : System.Windows.Application
             catch (Exception ex)
             {
                 TryWriteAdminTaskLog(adminTaskLogPath, ex.ToString());
-                DialogService.ShowError(ex, "Zapret Manager");
+                DialogService.ShowError(ex, "KINQ NOIR");
                 Shutdown(1);
                 return;
             }
@@ -111,7 +111,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            DialogService.ShowError(ex, "Zapret Manager");
+            DialogService.ShowError(ex, "KINQ NOIR");
             Shutdown(1);
         }
     }
@@ -207,13 +207,13 @@ public partial class App : System.Windows.Application
 
     private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        DialogService.ShowError(e.Exception, "Zapret Manager");
+        DialogService.ShowError(e.Exception, "KINQ NOIR");
         e.Handled = true;
     }
 
     private void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
     {
-        DialogService.ShowError(e.Exception, "Zapret Manager");
+        DialogService.ShowError(e.Exception, "KINQ NOIR");
     }
 
     private static ZapretManager.Models.UpdateAckContext? ParseUpdateAckContext(string[] args, bool startHidden)

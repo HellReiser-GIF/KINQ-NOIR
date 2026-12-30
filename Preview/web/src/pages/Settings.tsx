@@ -10,6 +10,7 @@ import { ScrollArea } from '../ui/ScrollArea';
 import { Select } from '../ui/Select';
 import { useWorkspace } from '../workspace';
 import { KinqUpdate } from './KinqUpdate';
+import { InterfaceLayoutSettings, useInterfaceLayout } from '../ui/InterfaceLayoutSettings';
 import type { Workspace } from '../workspace';
 
 const thirdPartyProjects: { id: LinkId; name: string; role: string }[] = [
@@ -48,9 +49,9 @@ const previewLicensesFallback: LicensesResponse = {
   notices: [
     '# Сторонние компоненты и авторские уведомления',
     '',
-    '**ZapretManager — независимый проект и не является официальной частью Flowseal или Zapret.**',
+    '**KINQ NOIR — самостоятельная сборка на основе ZapretManager (Valturere), не официальный проект Flowseal или Zapret.**',
     '',
-    '## Библиотеки в составе ZapretManager',
+    '## Библиотеки в составе KINQ NOIR',
     '',
     '- **React и React DOM** — MIT License',
     '- **Lucide React** — ISC / MIT License',
@@ -94,7 +95,7 @@ function LicensesDialogBody({ workspace, close }: { workspace: Workspace; close:
           : <ScrollArea label={tab === 'mit' ? 'Лицензия MIT' : 'Сторонние компоненты'} className="report-scroll licenses-scroll">
             {tab === 'mit' ? <div className="md-doc mit-license-view">
               <div className="mit-header">
-                <h3 className="md-h1">ZapretManager</h3>
+                <h3 className="md-h1">ZapretManager — исходный проект</h3>
                 <p className="mit-copyright">Copyright (c) 2026 Valturere</p>
                 <p className="md-p">
                   Разрешительная лицензия MIT позволяет свободно использовать, копировать, изменять и распространять программу при условии сохранения уведомления об авторских правах и текста лицензии. Программа предоставляется «как есть», без каких-либо гарантий.
@@ -114,7 +115,7 @@ function LicensesDialogBody({ workspace, close }: { workspace: Workspace; close:
 export function openLicenses(workspace: Workspace) {
   workspace.dialog({
     title: 'Лицензии и уведомления',
-    description: 'Доступно без подключения к интернету (встроено в ZapretManager).',
+    description: 'Доступно без подключения к интернету (встроено в KINQ NOIR).',
     wide: true,
     body: close => <LicensesDialogBody workspace={workspace} close={close} />,
   });
@@ -124,7 +125,7 @@ export function about(workspace: Workspace) {
   const version = workspace.state.components.manager.installed || '—';
   workspace.dialog({
     title: 'О KINQ NOIR',
-    description: workspace.preview ? 'ZapretManager 2.0 Preview · интерактивный прототип интерфейса.' : `Версия ${version}`,
+    description: workspace.preview ? 'KINQ NOIR · интерактивный прототип интерфейса.' : `Версия ${version}`,
     body: close => <>
       <div className="dialog-content about-dialog">
         <div className="about-content">
@@ -135,7 +136,7 @@ export function about(workspace: Workspace) {
           </div>
         </div>
         <p className="about-disclaimer">
-          ZapretManager — независимый проект и не является официальной частью Flowseal или Zapret.
+          KINQ NOIR — самостоятельная сборка на основе ZapretManager (Valturere), не официальный проект Flowseal или Zapret.
         </p>
         <section className="about-projects" aria-label="Используемые проекты">
           <h3>Используемые проекты</h3>
@@ -168,6 +169,7 @@ const behavior = [
 
 export function Settings() {
   const ctx = useWorkspace();
+  const { layout } = useInterfaceLayout();
   const { state, dispatch } = ctx;
   const [optimistic, setOptimistic] = useState<GeneralSettingsPatch>({});
 
@@ -234,6 +236,7 @@ export function Settings() {
         <Button kind="quiet" onClick={revertFailed}>Вернуть сохранённые</Button>
       </div>
     </Callout>}
+    <InterfaceLayoutSettings />
     <Section title="Оформление">
       <Setting label="Тема" hint="Сохраняется и применяется сразу.">
         <Select label="Тема" value={view.theme} options={[
@@ -241,13 +244,13 @@ export function Settings() {
         ]} onChange={value => updateField('theme', value as Theme)} />
       </Setting>
     </Section>
-    <Section title="Запуск и окно" hint={ctx.preview ? 'Демонстрационные настройки Windows и системного трея.' : 'Изменения сохраняются автоматически.'}>
+    <Section key={`window-${layout.mode}`} collapsible={layout.mode !== 'advanced'} title="Запуск и окно" hint={ctx.preview ? 'Демонстрационные настройки Windows и системного трея.' : 'Изменения сохраняются автоматически.'}>
       {behavior.map(({ field, label, hint }) => <Setting key={field} label={label} hint={hint}>
         <Switch label={label} checked={view[field]} onChange={value => updateField(field, value)} />
       </Setting>)}
     </Section>
     <KinqUpdate />
-    <Section title="Обновления компонентов">
+    <Section key={`components-${layout.mode}`} collapsible={layout.mode !== 'advanced'} title="Обновления компонентов">
       <Setting label="Автоматически проверять обновления компонентов" hint="Проверяет Zapret и Telegram; обновление KINQ NOIR запускается вручную кнопкой выше.">
         <Switch label="Автоматически проверять обновления компонентов" checked={view.updates}
           onChange={value => updateField('updates', value)} />
@@ -263,7 +266,7 @@ export function Settings() {
         options={[{ value: 'stable', label: 'Стабильный' }, { value: 'preview', label: 'Предварительный' }]}
         onChange={value => updateField('channel', value as GeneralSettings['channel'])} /></Setting>
     </Section>
-    <Section title="Приложение" hint={ctx.preview ? 'ZapretManager 2.0 Preview' : undefined}>
+    <Section title="Приложение" hint={ctx.preview ? 'KINQ NOIR Preview' : undefined}>
       <Setting label="Исходный код и лицензии"><div className="actions">
         <Button icon={Github} onClick={() => sendToHost({ type: 'openLink', id: 'project' })}>GitHub</Button>
         <Button icon={FileText} onClick={() => openLicenses(ctx)}>Лицензии</Button>

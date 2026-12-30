@@ -16,14 +16,14 @@ function Invoke-Bounded([string]$exe,[string]$arg,[string]$working,[string]$log,
 }
 try {
  $zip=Join-Path $root 'release.zip'
- if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.3.9 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
+ if ($env:QA_LOCAL_ZIP) { Copy-Item $env:QA_LOCAL_ZIP $zip; $summary.package='windows-v1.4.0 (local candidate)' } else { Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.1.0-rc.1/KINQ-NOIR-Windows-1.1-PUBLIC.zip' -OutFile $zip }
  $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant();$summary.archiveHash=$hash
  if($env:QA_LOCAL_ZIP){$expected=$env:QA_EXPECTED_SHA}else{$expected='f8de13c28745ae0950fd96958e9ee1fac3302a181ea7b26f0da7a82e3f13985e'}
  if($hash -ne $expected){throw 'Public asset SHA256 mismatch'}
  Expand-Archive $zip (Join-Path $root 'extract') -Force
  $exes=@(Get-ChildItem (Join-Path $root 'extract') -Recurse -Filter ZapretManager.exe -File);if($exes.Count -ne 1){throw 'Expected one published application'};$manager=$exes[0].FullName;$install=$exes[0].Directory.FullName;$bin=Join-Path $install 'bin';$engine=Join-Path $bin 'winws2.exe'
  $summary.managerFileVersion=(Get-Item $manager).VersionInfo.FileVersion
- if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.3.9.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
+ if ($env:QA_LOCAL_ZIP -and $summary.managerFileVersion -ne '1.4.0.0'){throw "Candidate version mismatch: $($summary.managerFileVersion)"}
  $profiles=@(Get-ChildItem $install -File -Filter '*.bat' | Where-Object Name -NotMatch '^service');if($env:QA_LOCAL_ZIP){
    $stockCount=@($profiles | Where-Object Name -NotMatch '^kinq-split-').Count
    $generatedCount=@($profiles | Where-Object Name -Match '^kinq-split-').Count
@@ -143,6 +143,50 @@ try {
    if($migrated.Count -ne $summary.expectedProfiles){throw 'Migration did not make all additional profiles available'}
    $summary.oldProfileCountAfterUpdate=$migrated.Count
    $summary.oldFilesPreserved=$existing.Count
+   # Additionally exercise the CURRENT public 1.3.9 package as the old installation.
+   # The original 1.2.1 -> 72-profile migration assertions above remain unchanged.
+   $public139=Join-Path $settings 'previous-1.3.9-stable.zip'
+   Invoke-WebRequest 'https://github.com/HellReiser-GIF/KINQ-NOIR/releases/download/windows-v1.3.9/KINQ-NOIR-Windows-1.3.9-PUBLIC.zip' -OutFile $public139
+   if((Get-FileHash -LiteralPath $public139).Hash.ToLowerInvariant() -cne 'bf8e956f1778aabe35da1186d28c069618a12cf965ff1e0b41e29c9da9cd6305' -or (Get-Item -LiteralPath $public139).Length -ne 73348110){throw 'Current stable 1.3.9 archive identity mismatch'}
+   $old139Extract=Join-Path $settings 'old-1.3.9'; Expand-Archive -LiteralPath $public139 -DestinationPath $old139Extract
+   $old139=Join-Path $old139Extract 'KINQ-NOIR-Windows-1.3.9-PUBLIC'
+   $oldManager=Join-Path $old139 'ZapretManager.exe'
+   if(!(Test-Path -LiteralPath $oldManager) -or (Get-Item -LiteralPath $oldManager).VersionInfo.FileVersion -cne '1.3.9.0'){throw 'Current stable old EXE missing or wrong version'}
+   $currentProfiles=@(Get-ChildItem -LiteralPath $old139 -File -Filter '*.bat' | Where-Object Name -NotMatch '^service')
+   if($currentProfiles.Count -ne 72){throw 'Expected all 72 profiles in published 1.3.9 fixture'}
+   $oldList=Join-Path $old139 'lists/kinq-promotion-user-fixture.txt'
+   [IO.File]::WriteAllText($oldList,"example.org"+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
+   $old139Files=@(Get-ChildItem -LiteralPath $old139 -Recurse -File | ForEach-Object {@{path=$_.FullName;sha=(Get-FileHash -LiteralPath $_.FullName).Hash}})
+   dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- migrate $old139
+   if($LASTEXITCODE -ne 0){throw 'Current stable 1.3.9 migration failed'}
+   dotnet run --project qa/strategy-pack/StrategyPack.csproj -c Release -- migrate $old139
+   if($LASTEXITCODE -ne 0){throw 'Current stable 1.3.9 idempotence failed'}
+   foreach($file in $old139Files){if(!(Test-Path -LiteralPath $file.path -PathType Leaf) -or (Get-FileHash -LiteralPath $file.path).Hash -cne $file.sha){throw 'Current stable 1.3.9 migration changed an old file'}}
+   if(@(Get-ChildItem -LiteralPath $old139 -File -Filter '*.bat' | Where-Object Name -NotMatch '^service').Count -ne 72){throw 'Current stable strategy migration changed profile count'}
+   # Exercise exact production updater extraction/PE metadata/archive/launch-target checks,
+   # using only a local synthetic release catalog. No private traffic, public update, or publication.
+   $env:QA_PROMOTION_UPGRADE='1'
+   $env:QA_PROMOTION_OLD_ARCHIVE=$public139; $env:QA_PROMOTION_OLD_ROOT=$old139
+   $env:QA_PROMOTION_NEW_ARCHIVE=$zip; $env:QA_PROMOTION_STAGE_ROOT=Join-Path $settings 'prepared-new-version'
+   $env:QA_PROMOTION_EVIDENCE=Join-Path $qa 'promotion-upgrade-result.json'
+   try {
+     dotnet test Tests/ZapretManager.Tests.csproj -c Release --filter 'FullyQualifiedName~ActualStable139ToCandidate140StagesUnderSeparateVerifiedFolder' --logger 'trx;LogFileName=promotion-upgrade.trx' --results-directory $qa
+     if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $env:QA_PROMOTION_EVIDENCE)){throw 'Actual package updater fixture failed or skipped'}
+     $upgrade=Get-Content -LiteralPath $env:QA_PROMOTION_EVIDENCE -Raw | ConvertFrom-Json
+     if($upgrade.verifiedLaunchTarget -ne $true -or $upgrade.separateInstall -ne $true -or $upgrade.syntheticCatalogOnly -ne $true -or $upgrade.oldVersion -ne '1.3.9' -or $upgrade.newVersion -ne '1.4.0' -or $upgrade.newHash -cne $hash -or $upgrade.oldFilesPreserved -ne $old139Files.Count){throw 'Actual updater preparation evidence mismatch'}
+     $manager=[string]$upgrade.newExe
+     if(!(Test-Path -LiteralPath $manager) -or !$manager.StartsWith($env:QA_PROMOTION_STAGE_ROOT+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Updater launch target escaped isolated root'}
+     $install=[IO.Path]::GetDirectoryName($manager)
+   } finally {Remove-Item Env:QA_PROMOTION_UPGRADE -ErrorAction SilentlyContinue}
+   # The prior settings pointer remains the exact current stable engine folder. Subsequent
+   # actual WebView and restart tests now launch the updater-prepared 1.4.0 executable.
+   $attachedInstall=$old139
+   $summary.promotionOldProfileCount=72
+   $summary.promotionOldFilesPreserved=$old139Files.Count
+   $summary.promotionOldHash=$upgrade.oldHash
+   $summary.promotionNewHash=$upgrade.newHash
+   $summary.promotionVerifiedLaunchTarget=$true
+   Save-QA
  }
  @{LastInstallationPath=$attachedInstall;AutoCheckUpdatesEnabled=$false;AutoUpdateIpSetOnStartupEnabled=$false;TgWsProxyAutoCheckUpdatesEnabled=$false;StartWithWindowsEnabled=$false;StartWithWindowsPreferenceInitialized=$true;CloseToTrayEnabled=$false} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $settings 'settings.json')
  if($env:QA_LOCAL_ZIP){
@@ -151,6 +195,30 @@ try {
    $journalHash=(Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant()
    $env:QA_JOURNAL_PATH=$journal
    $env:QA_JOURNAL_FIXTURE='1'
+   $env:QA_LAYOUT_TEST='1'
+   $env:QA_LAYOUT_SETTINGS_PATH=Join-Path $settings 'settings.json'
+ }
+ if($env:QA_LOCAL_ZIP){
+   # Start the ACTUAL published old manager with the same isolated settings and
+   # journal which the updater-prepared EXE will consume. Do not invoke live update
+   # from 1.3.9 because the public catalog still correctly points to 1.3.9.
+   $beforePids=@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+   $oldApp=Start-Process $oldManager -WorkingDirectory $old139 -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
+   try {
+     $oldUi=$false
+     for($attempt=0;$attempt -lt 60;$attempt++){
+       $oldApp.Refresh();if($oldApp.HasExited){throw "Old stable 1.3.9 exited unexpectedly: $($oldApp.ExitCode)"}
+       if($oldApp.MainWindowTitle -eq 'KINQ ZAPRET / NOIR 1.3.9'){$oldUi=$true;break}; Start-Sleep -Milliseconds 1000
+     }
+     if(!$oldUi){throw 'Old stable 1.3.9 UI title did not appear'}
+     $oldSettings=Get-Content -LiteralPath (Join-Path $settings 'settings.json') -Raw | ConvertFrom-Json
+     if([IO.Path]::GetFullPath([string]$oldSettings.LastInstallationPath) -ine [IO.Path]::GetFullPath($old139)){throw 'Old stable engine pointer was not preserved'}
+     if($null -ne (Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue | Where-Object Id -NotIn $beforePids)){throw 'Old stable launch started a new network engine process'}
+     if(!$oldApp.CloseMainWindow() -or !$oldApp.WaitForExit(15000)){throw 'Old stable app did not close normally before update'}
+     if((Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant() -cne $journalHash){throw 'Old stable app launch changed synthetic journal'}
+     $summary.promotionOldUi='1.3.9 actual process and engine pointer verified; closed normally without starting engine'
+     Save-QA
+   } finally {if(!$oldApp.HasExited){try{$oldApp.Kill($true);$null=$oldApp.WaitForExit(5000)}catch{}};$oldApp.Dispose()}
  }
  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223'
  $app=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
@@ -174,11 +242,38 @@ try {
   }
   if($env:QA_LOCAL_ZIP){
    $app.Refresh(); $summary.windowTitle=$app.MainWindowTitle
-   $expectedTitle="KINQ ZAPRET / NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
+   $expectedTitle="KINQ NOIR $((Get-Item $manager).VersionInfo.ProductVersion)"
    if($summary.windowTitle -ne $expectedTitle){throw "Window title mismatch: expected $expectedTitle; got $($summary.windowTitle)"}
   }
   if($exit -eq 0){$summary.ui='11/11 actual WebView2 pages rendered'}else{$summary.ui="actual application UI test failed (exit $exit)"}
- } finally {if(-not $app.HasExited){try{$app.Kill($true)}catch{}}}
+ } finally {
+   if(-not $app.HasExited){try{if($env:QA_LAYOUT_TEST -eq '1' -and $app.CloseMainWindow()){$null=$app.WaitForExit(5000)};if(-not $app.HasExited){$app.Kill($true);$null=$app.WaitForExit(5000)}}catch{}}
+   $app.Dispose()
+ }
+ if($env:QA_LAYOUT_TEST -eq '1'){
+   if($null -eq $webview.layout -or $webview.layout.restartReady -ne $true -or $webview.layout.nativeSettingsUnchanged -ne $true){throw 'Missing native visual customization evidence'}
+   # Wait for the previous isolated WebView debugging listener to exit before launching again.
+   $closed=$false
+   for($i=0;$i -lt 35;$i++){
+     try { $null=Invoke-RestMethod 'http://127.0.0.1:9223/json/list' -TimeoutSec 1 } catch {$closed=$true;break}
+     Start-Sleep -Milliseconds 500
+   }
+   if(-not $closed){throw 'Isolated WebView listener did not close before layout restart'}
+   $reopened=Start-Process $manager -WorkingDirectory $install -ArgumentList ('--settings-directory="'+$settings+'"') -PassThru
+   try {
+     node (Join-Path $env:GITHUB_WORKSPACE 'qa/windows-interface-layout-restart.mjs')
+     if($LASTEXITCODE -ne 0){throw 'Restarted native layout verification failed'}
+     $restart=Get-Content -LiteralPath (Join-Path $qa 'layout-restart-result.json') -Raw | ConvertFrom-Json
+     if($restart.persisted -ne $true -or $restart.reset -ne $true){throw 'Missing restart persistence/reset evidence'}
+     if((Get-FileHash -LiteralPath $journal).Hash.ToLowerInvariant() -cne $finalHash){throw 'Restarted layout test changed action journal bytes'}
+     $summary.interfaceLayout='simple, custom, advanced, hidden routes, native settings bytes and restart verified'
+     foreach($file in $old139Files){if(!(Test-Path -LiteralPath $file.path -PathType Leaf) -or (Get-FileHash -LiteralPath $file.path).Hash -cne $file.sha){throw 'Actual old→new UI/update/restart changed a file in the former stable engine folder'}}
+     $saved=Get-Content -LiteralPath (Join-Path $settings 'settings.json') -Raw | ConvertFrom-Json
+     if([IO.Path]::GetFullPath([string]$saved.LastInstallationPath) -ine [IO.Path]::GetFullPath($old139)){throw 'Installed candidate changed the saved prior engine pointer'}
+     $summary.promotionOldFilesVerifiedAfterRestart=$true
+     $summary.promotionOldEnginePointerPreserved=$true
+   } finally {if(-not $reopened.HasExited){try{$reopened.Kill($true);$null=$reopened.WaitForExit(5000)}catch{}};$reopened.Dispose()}
+ }
  Save-QA
 } finally {Save-QA;Get-Content (Join-Path $qa 'release-result.json') -Raw}
 if($summary.profiles.Count -ne $summary.expectedProfiles -or @($summary.profiles|Where-Object result -ne 'pass').Count -gt 0 -or $summary.ui -notlike '11/11*' -or $summary.driver -notlike 'safe open/close passed*'){exit 1}

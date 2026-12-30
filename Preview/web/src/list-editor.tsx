@@ -157,7 +157,7 @@ function ListEditor({
     }
     setNotepadConfirm(false);
     if (workspace.preview || !workspace.openListInNotepad) {
-      workspace.notify('Открытие в Блокноте доступно в настольной версии ZapretManager.', 'muted');
+      workspace.notify('Открытие в Блокноте доступно в настольной версии KINQ NOIR.', 'muted');
       return;
     }
     try {
